@@ -202,11 +202,11 @@ const TDEF = [
   {k:'flareCost',    v:40,   min:0,   max:100,  s:5,    l:'Signal flare (ride from anywhere) oil cost'},
   {g:'Light'},
   {k:'lanternRadius',v:150,  min:80,  max:300,  s:5,    l:'Lantern radius (px)'},
-  {k:'darkness',     v:0.88, min:0.5, max:1,    s:0.01, l:'Darkness opacity'},
+  {k:'darkness',     v:0.84, min:0.5, max:1,    s:0.01, l:'Darkness opacity'},
 ];
 const T = {};
 for (const d of TDEF) if (d.k) T[d.k] = d.v;
-const TKEY = 'lumen.tuning.v10';
+const TKEY = 'lumen.tuning.v11';
 try { const s = JSON.parse(localStorage.getItem(TKEY) || '{}'); for (const k in s) if (k in T) T[k] = +s[k]; } catch (e) {}
 const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } catch (e) {} };
 
@@ -214,7 +214,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.31.0';
+const VERSION = '0.32.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -2475,62 +2475,180 @@ function updateCam(dt) {
 /* Each region has its own palette: rock, its lit edge, the growth on top, and the sky behind. */
 const THEMES = {
   shore: { deep: ['#0c1b2c', '#0d1d2f'], fill: ['#0f2135', '#11243a'], crack: 'rgba(4,10,20,.55)', side: 'rgba(40,80,100,.35)', topA: '61,122,122', top: '#5aa39a', blade: '#4c8f7e', blades: 3, bladeH: 11,
-           sky: ['#0c2238', '#0a1b2e', '#06121f'], hills: ['#0c2034', '#0a1a2c'], tower: 1 },
+           sky: ['#0c2238', '#0a1b2e', '#06121f'], hills: ['#0c2034', '#0a1a2c'], tower: 1, bg: 'rock', shafts: '150,210,230' },
   dunes: { deep: ['#1c140d', '#1f160e'], fill: ['#2c2117', '#32261a'], crack: 'rgba(14,8,4,.55)', side: 'rgba(120,90,50,.3)', topA: '196,160,100', top: '#c9a86a', blade: '#9a7d4c', blades: 1, bladeH: 6,
-           sky: ['#3a2418', '#24160f', '#120b07'], hills: ['#2c1c12', '#21150d'], tower: 0 },
+           sky: ['#3a2418', '#24160f', '#120b07'], hills: ['#2c1c12', '#21150d'], tower: 0, bg: 'dune', shafts: '255,190,120' },
   ice:   { deep: ['#0b1b29', '#0c1e2d'], fill: ['#15304a', '#183652'], crack: 'rgba(200,235,255,.18)', side: 'rgba(160,220,240,.3)', topA: '180,230,245', top: '#cfefff', blade: '#9fd8ea', blades: 0, bladeH: 0, icicles: true,
-           sky: ['#132c42', '#0d2033', '#07121d'], hills: ['#163248', '#10273a'], tower: 0 },
+           sky: ['#132c42', '#0d2033', '#07121d'], hills: ['#163248', '#10273a'], tower: 0, bg: 'shard', ceil: 1, shafts: '170,220,255' },
   deep:  { deep: ['#061510', '#071812'], fill: ['#0a2219', '#0c271d'], crack: 'rgba(0,10,6,.55)', side: 'rgba(60,140,100,.3)', topA: '50,130,90', top: '#3f9a6a', blade: '#2f7d56', blades: 4, bladeH: 22,
-           sky: ['#06231b', '#041812', '#020c08'], hills: ['#082a1f', '#061f17'], tower: 0 },
+           sky: ['#06231b', '#041812', '#020c08'], hills: ['#082a1f', '#061f17'], tower: 0, bg: 'kelp', ceil: 1, shafts: '120,230,190' },
   grove: { deep: ['#120c1c', '#140d20'], fill: ['#1d1430', '#221737'], crack: 'rgba(6,2,12,.55)', side: 'rgba(140,90,200,.3)', topA: '170,120,230', top: '#b07ae0', blade: '#7ad8c8', blades: 3, bladeH: 9,
-           sky: ['#1a1030', '#120b22', '#080512'], hills: ['#1c1233', '#150d28'], tower: 0 },
+           sky: ['#1a1030', '#120b22', '#080512'], hills: ['#1c1233', '#150d28'], tower: 0, bg: 'cap', ceil: 1, shafts: '190,150,255' },
   spire: { deep: ['#1a1c26', '#1c1e29'], fill: ['#2a2d3c', '#2f3343'], crack: 'rgba(8,8,14,.5)', side: 'rgba(200,190,220,.25)', topA: '220,200,230', top: '#d8c8e0', blade: '#a898b8', blades: 1, bladeH: 5,
-           sky: ['#3a3050', '#2a2440', '#16121f'], hills: ['#2c2640', '#221d33'], tower: 0 },
+           sky: ['#3a3050', '#2a2440', '#16121f'], hills: ['#2c2640', '#221d33'], tower: 0, bg: 'spire', shafts: '230,210,255' },
   ember: { deep: ['#1c0a06', '#200b07'], fill: ['#2e120a', '#35150c'], crack: 'rgba(255,90,30,.22)', side: 'rgba(200,80,40,.3)', topA: '230,110,50', top: '#e0703a', blade: '#a04a28', blades: 1, bladeH: 5,
-           sky: ['#3a1208', '#240b05', '#120503'], hills: ['#2e0f07', '#220b05'], tower: 0 },
+           sky: ['#3a1208', '#240b05', '#120503'], hills: ['#2e0f07', '#220b05'], tower: 0, bg: 'spire', ceil: 1 },
   vault: { deep: ['#101418', '#12171b'], fill: ['#1d2429', '#222a30'], crack: 'rgba(4,6,8,.55)', side: 'rgba(120,150,160,.3)', topA: '140,170,170', top: '#8fb0aa', blade: '#5f8a80', blades: 2, bladeH: 7,
-           sky: ['#141c22', '#0e1418', '#070a0d'], hills: ['#152026', '#10181d'], tower: 0 },
+           sky: ['#141c22', '#0e1418', '#070a0d'], hills: ['#152026', '#10181d'], tower: 0, bg: 'col', ceil: 1, shafts: '160,200,200' },
   abyss: { deep: ['#03070c', '#040810'], fill: ['#07101a', '#08131f'], crack: 'rgba(0,0,0,.6)', side: 'rgba(40,80,140,.3)', topA: '60,100,170', top: '#4a70b0', blade: '#2a4a80', blades: 2, bladeH: 16,
-           sky: ['#040a14', '#02060c', '#010205'], hills: ['#06101c', '#040b15'], tower: 0 },
+           sky: ['#040a14', '#02060c', '#010205'], hills: ['#06101c', '#040b15'], tower: 0, bg: 'shard', ceil: 1 },
 };
 const themeAt = (tx, ty) => { const a = areaAt(tx, ty); return THEMES[(a && a.theme) || 'shore'] || THEMES.shore; };
-const CHUNK = 16, CHUNK_KEEP = 48;      // chunks are drawn on first sight and the least recently used are dropped
+const CHUNK = 16, CHUNK_KEEP = 40;      // chunks are drawn on first sight and the least recently used are dropped
 let chunkCache = new Map();
 function prerenderLevel() { chunkCache = new Map(); }
+/* Depth: every chunk is built in layers on a canvas with a 1-tile margin (so shading and shadows run on across chunk seams):
+   a back wall behind enclosed caves, the rock cast as a soft shadow onto it, then the rock itself — rounded at its outer corners,
+   bevelled at its faces, studded with stones and darkened smoothly towards its core (a per-tile mask scaled up with smoothing). */
+const CM = 1, CN = CHUNK + 2 * CM, CS = CN * TILE;
+const mkCv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+let chunkCv = null;
+const mixRGB = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const rgbStr = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const themeWall = th => th._wall || (th._wall = mixRGB(hexRGB(th.fill[0]), hexRGB(th.sky[1]), 0.4).map(v => v * 0.5));
 function getChunk(cx, cy) {
   const key = cy * 1000 + cx; let ch = chunkCache.get(key);
   if (ch) { chunkCache.delete(key); chunkCache.set(key, ch); return ch; }
-  const c = document.createElement('canvas'); c.width = c.height = CHUNK * TILE;
-  const g = c.getContext('2d'), rock = (x, y) => { const t = tileAt(x, y); return t === '#' || t === 'I'; };
-  for (let y = cy * CHUNK; y < Math.min(H, (cy + 1) * CHUNK); y++) for (let x = cx * CHUNK; x < Math.min(W, (cx + 1) * CHUNK); x++) {
-    if (!rock(x, y)) continue;
-    const th = themeAt(x, y), px = (x - cx * CHUNK) * TILE, py = (y - cy * CHUNK) * TILE, rand = mulberry(x * 7919 + y * 104729), alt = (x * 7 + y * 13) % 5 === 0 ? 1 : 0;
-    if (tileAt(x, y) === 'I') {                     // ice: glossy pale block
-      g.fillStyle = '#4f8fb0'; g.fillRect(px, py, TILE, TILE); g.fillStyle = 'rgba(220,245,255,.25)'; g.fillRect(px, py, TILE, TILE * 0.4);
-      g.strokeStyle = 'rgba(235,250,255,.55)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(px + 4 + rand() * 6, py + TILE - 4); g.lineTo(px + 14 + rand() * 10, py + 5); g.stroke();
-      if (!rock(x, y - 1)) { g.fillStyle = '#e6f8ff'; g.fillRect(px, py, TILE, 2.5); }
-      continue;
+  if (!chunkCv) chunkCv = { L: mkCv(CS, CS), R: mkCv(CS, CS), wall: mkCv(CN, CN), ao: mkCv(CN, CN) };
+  const { L, R } = chunkCv, lg = L.getContext('2d'), g = R.getContext('2d');
+  const X0 = cx * CHUNK - CM, Y0 = cy * CHUNK - CM;
+  const rock = (x, y) => { if (y < 0 && x >= 0 && x < W) return false; const t = tileAt(x, y); return t === '#' || t === 'I'; };
+  // Per-tile masks: how enclosed each air tile is (the back wall fades out under open sky) and how deep each rock tile lies.
+  const wctx = chunkCv.wall.getContext('2d'), actx = chunkCv.ao.getContext('2d');
+  const wid = wctx.createImageData(CN, CN), aid = actx.createImageData(CN, CN), B = 3, EN = CN + 2 * B, enc = new Float32Array(EN * EN), wcol = new Float32Array(EN * EN * 3);
+  for (let ty = 0; ty < EN; ty++) for (let tx = 0; tx < EN; tx++) {          // enclosure, on a wider field so it can be blurred
+    const x = X0 + tx - B, y = Y0 + ty - B, wc = themeWall(themeAt(clamp(x, 0, W - 1), clamp(y, 0, H - 1))), e = ty * EN + tx;
+    wcol[e * 3] = wc[0]; wcol[e * 3 + 1] = wc[1]; wcol[e * 3 + 2] = wc[2];
+    if (rock(x, y)) { enc[e] = 1; continue; }
+    let up = 0; while (up < 18 && !rock(x, y - up - 1)) up++;
+    let sd = 0; while (sd < 12 && !rock(x - sd - 1, y) && !rock(x + sd + 1, y)) sd++;
+    enc[ty * EN + tx] = clamp(Math.max((18 - up) / 9, (12 - sd) / 8 * (up < 18 ? 1 : 0.4)), 0, 1);
+  }
+  for (let ty = 0; ty < CN; ty++) for (let tx = 0; tx < CN; tx++) {
+    const x = X0 + tx, y = Y0 + ty, o = (ty * CN + tx) * 4;
+    let wc = [0, 0, 0], sum = 0;                                               // colour and enclosure averaged over a 7×7 patch: no seams between regions
+    for (let j = -B; j <= B; j++) for (let i = -B; i <= B; i++) { const e = (ty + B + j) * EN + tx + B + i; wc[0] += wcol[e * 3]; wc[1] += wcol[e * 3 + 1]; wc[2] += wcol[e * 3 + 2]; sum += enc[e]; }
+    const nn = (2 * B + 1) ** 2, th = themeAt(clamp(x, 0, W - 1), clamp(y, 0, H - 1));
+    wid.data[o] = wc[0] / nn; wid.data[o + 1] = wc[1] / nn; wid.data[o + 2] = wc[2] / nn;
+    if (rock(x, y)) {
+      let d = 5; for (let r = 1; r < 5 && d === 5; r++) for (let k = -r; k <= r; k++) if (!rock(x + k, y - r) || !rock(x + k, y + r) || !rock(x - r, y + k) || !rock(x + r, y + k)) { d = r; break; }
+      const dc = hexRGB(th.deep[0]).map(v => v * 0.55);
+      aid.data[o] = dc[0]; aid.data[o + 1] = dc[1]; aid.data[o + 2] = dc[2]; aid.data[o + 3] = 255 * clamp((d - 1) / 3.2, 0, 0.92);
+      wid.data[o + 3] = 255;
+    } else wid.data[o + 3] = 255 * clamp(sum / nn * 1.25, 0, 1);
+  }
+  wctx.putImageData(wid, 0, 0); actx.putImageData(aid, 0, 0);
+  // 1) the back wall
+  lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, CS, CS);
+  lg.imageSmoothingEnabled = true; lg.drawImage(chunkCv.wall, 0, 0, CS, CS);
+  lg.globalCompositeOperation = 'source-atop';
+  { const wx0 = X0 * TILE, wy0 = Y0 * TILE, hsh = k => { const r = mulberry(k * 2654435761); return r(); };
+    for (let j = Math.floor(wy0 / 38) - 1; j <= Math.ceil((wy0 + CS) / 38) + 1; j++) {     // strata in world space, so they run on across chunks
+      const h = 3 + hsh(j) * 12, a = hsh(j + 7e4), ph = hsh(j + 9e4) * 6.28, yb = j * 38 + hsh(j + 3e4) * 16 - wy0;
+      const yAt = x => yb + Math.sin((wx0 + x) * 0.006 + ph) * 10 + Math.sin((wx0 + x) * 0.017 + ph * 2) * 4;
+      lg.fillStyle = `rgba(255,255,255,${0.01 + a * 0.03})`; lg.beginPath(); lg.moveTo(0, yAt(0));
+      for (let x = 16; x <= CS; x += 16) lg.lineTo(x, yAt(x));
+      for (let x = CS; x >= 0; x -= 16) lg.lineTo(x, yAt(x) + h);
+      lg.fill();
+      lg.strokeStyle = `rgba(0,0,0,${0.1 + a * 0.12})`; lg.lineWidth = 1.5; lg.beginPath(); lg.moveTo(0, yAt(0) + h + 1);
+      for (let x = 16; x <= CS; x += 16) lg.lineTo(x, yAt(x) + h + 1); lg.stroke();
     }
-    const deep = rock(x - 1, y) && rock(x + 1, y) && rock(x, y - 1) && rock(x, y + 1);
-    if (deep) { g.fillStyle = th.deep[alt]; g.fillRect(px, py, TILE, TILE); continue; }
-    g.fillStyle = th.fill[alt]; g.fillRect(px, py, TILE, TILE);
-    g.strokeStyle = th.crack; g.lineWidth = 1.2;
-    for (let i = 0; i < 2; i++) { g.beginPath(); const sx = px + rand() * TILE, sy = py + rand() * TILE; g.moveTo(sx, sy); g.lineTo(sx + (rand() - 0.5) * 16, sy + 3 + rand() * 6); g.stroke(); }
-    if (!rock(x - 1, y)) { g.fillStyle = th.side; g.fillRect(px, py, 3, TILE); }
-    if (!rock(x + 1, y)) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(px + TILE - 3, py, 3, TILE); }
-    if (!rock(x, y + 1) && y < H - 1) {
-      g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(px, py + TILE - 4, TILE, 4);
-      if (th.icicles) { g.fillStyle = 'rgba(200,235,250,.75)'; for (let i = 0; i < 3; i++) if (rand() < 0.6) { const ix = px + 3 + rand() * (TILE - 6), L = 5 + rand() * 12; g.beginPath(); g.moveTo(ix - 2.5, py + TILE); g.lineTo(ix, py + TILE + L); g.lineTo(ix + 2.5, py + TILE); g.fill(); } }
-    }
-    if (!rock(x, y - 1)) {
-      const gr = g.createLinearGradient(0, py, 0, py + 10); gr.addColorStop(0, `rgba(${th.topA},1)`); gr.addColorStop(1, `rgba(${th.topA},0)`);
-      g.fillStyle = gr; g.fillRect(px, py, TILE, 10);
-      g.strokeStyle = th.top; g.lineWidth = 2; g.beginPath(); g.moveTo(px, py + 1);
-      for (let i = 1; i <= 4; i++) g.lineTo(px + i * 8, py + 1 + (rand() - 0.5) * 2.5); g.stroke();
-      g.strokeStyle = th.blade; g.lineWidth = 1.4;
-      for (let i = 0; i < th.blades; i++) if (rand() < 0.5) { const bx = px + rand() * TILE, hgt = th.bladeH * (0.5 + rand() * 0.5); g.beginPath(); g.moveTo(bx, py + 1); g.quadraticCurveTo(bx + (rand() - 0.5) * 8, py - hgt * 0.5, bx + (rand() - 0.5) * 10, py - hgt); g.stroke(); }
+    const r = mulberry(cx * 131 + cy * 977);
+    lg.strokeStyle = 'rgba(0,0,0,.22)'; lg.lineWidth = 1.5;
+    for (let i = 0; i < 10; i++) { let x = r() * CS, y = r() * CS; lg.beginPath(); lg.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (r() - 0.5) * 30; y += 10 + r() * 18; lg.lineTo(x, y); } lg.stroke(); }
+  }
+  // 2) the rock, on its own layer
+  g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, CS, CS);
+  const ice = [];
+  for (let ty = 0; ty < CN; ty++) for (let tx = 0; tx < CN; tx++) {
+    const x = X0 + tx, y = Y0 + ty; if (!rock(x, y)) continue;
+    const th = themeAt(clamp(x, 0, W - 1), clamp(y, 0, H - 1)), px = tx * TILE, py = ty * TILE, alt = (x * 7 + y * 13) % 5 === 0 ? 1 : 0;
+    if (tileAt(x, y) === 'I') { ice.push([tx, ty]); g.fillStyle = '#4f8fb0'; g.fillRect(px, py, TILE, TILE); continue; }
+    g.fillStyle = th.fill[alt]; g.fillRect(px - 0.5, py - 0.5, TILE + 1, TILE + 1);
+    const rand = mulberry(x * 7919 + y * 104729);
+    // lumps that break the straight edges
+    for (const [ax, ay, nx, ny] of [[1, 0.5, 1, 0], [0, 0.5, -1, 0], [0.5, 1, 0, 1]]) if (!rock(x + nx, y + ny) && rand() < 0.55) {
+      const t = 0.25 + rand() * 0.5, bx = px + (nx ? ax * TILE : t * TILE), by = py + (ny ? ay * TILE : t * TILE), rr = 4 + rand() * 5;
+      g.beginPath(); g.ellipse(bx, by, nx ? rr * 0.7 : rr, ny ? rr * 0.7 : rr, 0, 0, 7); g.fill();
     }
   }
+  // round the outer corners
+  g.globalCompositeOperation = 'destination-out'; const CR = 11;
+  for (let ty = 0; ty < CN; ty++) for (let tx = 0; tx < CN; tx++) {
+    const x = X0 + tx, y = Y0 + ty; if (!rock(x, y) || tileAt(x, y) === 'I') continue;
+    const px = tx * TILE, py = ty * TILE;
+    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      if (rock(x + dx, y) || rock(x, y + dy) || rock(x + dx, y + dy)) continue;
+      const cxp = px + (dx > 0 ? TILE : 0), cyp = py + (dy > 0 ? TILE : 0), ix = cxp - dx * CR, iy = cyp - dy * CR;
+      g.beginPath(); g.moveTo(cxp, cyp); g.lineTo(ix, cyp); g.arc(ix, iy, CR, dy > 0 ? Math.PI / 2 : -Math.PI / 2, dx > 0 ? 0 : Math.PI, (dx > 0) === (dy > 0)); g.closePath(); g.fill();
+    }
+  }
+  g.globalCompositeOperation = 'source-atop';
+  // stones: each a little domed shape, lit from above
+  for (let ty = 0; ty < CN; ty++) for (let tx = 0; tx < CN; tx++) {
+    const x = X0 + tx, y = Y0 + ty; if (!rock(x, y) || tileAt(x, y) === 'I') continue;
+    const th = themeAt(clamp(x, 0, W - 1), clamp(y, 0, H - 1)), rand = mulberry(x * 3301 + y * 7177), px = tx * TILE, py = ty * TILE;
+    const n = rand() < 0.55 ? 1 : 0;
+    for (let i = 0; i < n; i++) {
+      const sx = px + rand() * TILE, sy = py + rand() * TILE, rw = 6 + rand() * 10, rh = 2.5 + rand() * 3.5;
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(sx + 1, sy + 1.8, rw, rh, 0, 0, 7); g.fill();
+      g.globalAlpha = 0.6; g.fillStyle = th.side; g.beginPath(); g.ellipse(sx, sy, rw, rh, 0, 0, 7); g.fill();
+      g.globalAlpha = 1; g.fillStyle = 'rgba(255,255,255,.04)'; g.beginPath(); g.ellipse(sx - rw * 0.2, sy - rh * 0.35, rw * 0.6, rh * 0.45, 0, 0, 7); g.fill();
+    }
+    g.strokeStyle = th.crack; g.lineWidth = 1.2;
+    if (rand() < 0.5) { g.beginPath(); const sx = px + rand() * TILE, sy = py + rand() * TILE; g.moveTo(sx, sy); g.lineTo(sx + (rand() - 0.5) * 16, sy + 3 + rand() * 8); g.stroke(); }
+  }
+  // the core falls away into shadow
+  g.imageSmoothingEnabled = true; g.drawImage(chunkCv.ao, 0, 0, CS, CS);
+  // bevels: lit top and windward faces, shaded undersides
+  for (let ty = 0; ty < CN; ty++) for (let tx = 0; tx < CN; tx++) {
+    const x = X0 + tx, y = Y0 + ty; if (!rock(x, y)) continue;
+    const th = themeAt(clamp(x, 0, W - 1), clamp(y, 0, H - 1)), px = tx * TILE, py = ty * TILE;
+    if (tileAt(x, y) === 'I') continue;
+    if (!rock(x - 1, y)) { const gr = g.createLinearGradient(px - 5, 0, px + 9, 0); gr.addColorStop(0, th.side); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(px - 5, py, 14, TILE); }
+    if (!rock(x + 1, y)) { const gr = g.createLinearGradient(px + TILE + 5, 0, px + TILE - 10, 0); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(px + TILE - 10, py, 15, TILE); }
+    if (!rock(x, y + 1)) { const gr = g.createLinearGradient(0, py + TILE + 5, 0, py + TILE - 12); gr.addColorStop(0, 'rgba(0,0,0,.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(px, py + TILE - 12, TILE, 17); }
+    if (!rock(x, y - 1)) { const gr = g.createLinearGradient(0, py - 2, 0, py + 14); gr.addColorStop(0, `rgba(${th.topA},.9)`); gr.addColorStop(0.35, `rgba(${th.topA},.25)`); gr.addColorStop(1, `rgba(${th.topA},0)`); g.fillStyle = gr; g.fillRect(px, py - 2, TILE, 16); }
+  }
+  // ice: one glassy mass with facets, a frosted crown and bevelled faces (no tile grid)
+  for (const [tx, ty] of ice) {
+    const x = X0 + tx, y = Y0 + ty, px = tx * TILE, py = ty * TILE, rand = mulberry(x * 7919 + y * 104729);
+    const wy = y * TILE, gr = g.createLinearGradient(0, py, 0, py + TILE), k0 = 0.5 + 0.5 * Math.sin(wy * 0.02 + x * 0.3), k1 = 0.5 + 0.5 * Math.sin((wy + TILE) * 0.02 + x * 0.3);
+    gr.addColorStop(0, `rgb(${70 + k0 * 30 | 0},${130 + k0 * 30 | 0},${165 + k0 * 25 | 0})`); gr.addColorStop(1, `rgb(${70 + k1 * 30 | 0},${130 + k1 * 30 | 0},${165 + k1 * 25 | 0})`);
+    g.fillStyle = gr; g.fillRect(px, py, TILE, TILE);
+    g.fillStyle = 'rgba(225,248,255,.12)'; g.beginPath(); g.moveTo(px + rand() * TILE, py); g.lineTo(px + TILE, py + rand() * TILE); g.lineTo(px + TILE, py); g.fill();
+    g.strokeStyle = 'rgba(235,250,255,.45)'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(px + 4 + rand() * 6, py + TILE - 4); g.lineTo(px + 14 + rand() * 10, py + 5); g.stroke();
+    if (!rock(x, y - 1)) { const gg = g.createLinearGradient(0, py, 0, py + 9); gg.addColorStop(0, '#f0fbff'); gg.addColorStop(1, 'rgba(200,235,250,0)'); g.fillStyle = gg; g.fillRect(px, py, TILE, 9); }
+    if (!rock(x, y + 1)) { const gg = g.createLinearGradient(0, py + TILE, 0, py + TILE - 10); gg.addColorStop(0, 'rgba(10,40,70,.6)'); gg.addColorStop(1, 'rgba(10,40,70,0)'); g.fillStyle = gg; g.fillRect(px, py + TILE - 10, TILE, 10); }
+    if (!rock(x - 1, y)) { g.fillStyle = 'rgba(230,250,255,.35)'; g.fillRect(px, py, 2, TILE); }
+    if (!rock(x + 1, y)) { g.fillStyle = 'rgba(10,40,70,.45)'; g.fillRect(px + TILE - 4, py, 4, TILE); }
+  }
+  // growth on top and icicles below, free to spill past the rock
+  g.globalCompositeOperation = 'source-over';
+  for (let ty = 0; ty < CN; ty++) for (let tx = 0; tx < CN; tx++) {
+    const x = X0 + tx, y = Y0 + ty; if (!rock(x, y) || tileAt(x, y) === 'I') continue;
+    const th = themeAt(clamp(x, 0, W - 1), clamp(y, 0, H - 1)), px = tx * TILE, py = ty * TILE, rand = mulberry(x * 7919 + y * 104729 + 17);
+    if (!rock(x, y + 1) && y < H - 1 && th.icicles) {
+      for (let i = 0; i < 3; i++) if (rand() < 0.6) { const ix = px + 3 + rand() * (TILE - 6), Lh = 5 + rand() * 12, gr = g.createLinearGradient(ix - 3, 0, ix + 3, 0); gr.addColorStop(0, 'rgba(230,248,255,.9)'); gr.addColorStop(1, 'rgba(120,180,210,.7)'); g.fillStyle = gr; g.beginPath(); g.moveTo(ix - 2.5, py + TILE - 2); g.lineTo(ix, py + TILE + Lh); g.lineTo(ix + 2.5, py + TILE - 2); g.fill(); }
+    }
+    if (!rock(x, y - 1)) {
+      const l = rock(x - 1, y) || rock(x - 1, y - 1) ? 0 : CR * 0.6, r = rock(x + 1, y) || rock(x + 1, y - 1) ? 0 : CR * 0.6;
+      g.strokeStyle = th.top; g.lineWidth = 2.2; g.beginPath(); g.moveTo(px + l, py + 1.5 + (l ? 1.5 : 0));
+      for (let i = 1; i <= 4; i++) g.lineTo(Math.min(px + TILE - r, px + i * 8), py + 1.5 + (rand() - 0.5) * 2.5); g.stroke();
+      for (let i = 0; i < th.blades; i++) if (rand() < 0.55) {
+        const bx = px + l + rand() * (TILE - l - r), hgt = th.bladeH * (0.5 + rand() * 0.6), bend = (rand() - 0.5) * 10;
+        g.strokeStyle = rand() < 0.5 ? th.blade : th.top; g.lineWidth = 1.6; g.beginPath(); g.moveTo(bx, py + 2); g.quadraticCurveTo(bx + bend * 0.4, py - hgt * 0.5, bx + bend, py - hgt); g.stroke();
+      }
+    }
+  }
+  // 3) the rock's shadow on the back wall (only where there is a wall to fall on), then the rock.
+  //    Blur for free: the silhouette is shrunk 8× and stretched back with smoothing.
+  const sm = chunkCv.sm || (chunkCv.sm = mkCv(CS / 8, CS / 8)), smg = sm.getContext('2d');
+  smg.globalCompositeOperation = 'source-over'; smg.clearRect(0, 0, CS / 8, CS / 8); smg.imageSmoothingEnabled = true; smg.drawImage(R, 0, 0, CS / 8, CS / 8);
+  smg.globalCompositeOperation = 'source-in'; smg.fillStyle = 'rgba(0,0,0,.8)'; smg.fillRect(0, 0, CS / 8, CS / 8);
+  smg.globalCompositeOperation = 'destination-in'; smg.drawImage(chunkCv.wall, -0.75, -1.25, CS / 8, CS / 8);
+  lg.globalCompositeOperation = 'source-over'; lg.drawImage(sm, 6, 10, CS, CS); lg.drawImage(R, 0, 0);
+  const c = L; chunkCv.L = mkCv(CS, CS);
   ch = { c, X: cx * CHUNK * TILE, Y: cy * CHUNK * TILE };
   chunkCache.set(key, ch);
   if (chunkCache.size > CHUNK_KEEP) chunkCache.delete(chunkCache.keys().next().value);
@@ -2557,18 +2675,125 @@ function drawBackground() {
     ctx.fillRect(lx - 17, ly + 22, 34, 20); ctx.beginPath(); ctx.moveTo(lx - 19, ly + 22); ctx.lineTo(lx, ly + 4); ctx.lineTo(lx + 19, ly + 22); ctx.fill();
     ctx.fillStyle = '#16334f'; ctx.fillRect(lx - 9, ly + 26, 18, 12); ctx.globalAlpha = 1;
   }
-  // Cliff / dune / ice-ridge / reef layers
-  for (const [par, base, amp, ci] of [[0.15, 330, 60, 3], [0.35, 390, 70, 4]]) {
-    ctx.fillStyle = rgb(ci); ctx.beginPath(); ctx.moveTo(0, VH);
-    const off = cam.x * par, seg = 60;
-    for (let sx = -seg; sx <= VW + seg; sx += seg / 2) {
-      const wx = sx + off, i = Math.floor(wx / seg), f = wx / seg - i;
-      const h0 = farHills[((i % 80) + 80) % 80], h1 = farHills[(((i + 1) % 80) + 80) % 80];
-      const h = h0 + (h1 - h0) * (f * f * (3 - 2 * f));
-      ctx.lineTo(sx, base - h * amp - depth * par * 0.5);
+  drawBgLayers(th, rgb, depth);
+}
+/* Parallax: four silhouette layers, each farther one veiled in more haze, with region-shaped skylines
+   (spires, glowcaps, kelp, columns, crystal shards), a ceiling of stalactites in caves and slow shafts of light. */
+const bhash = (i, k) => { const r = mulberry(i * 9301 + k * 49297 + 7); return r(); };
+function bgShape(c, kind, x, base, h, w, i, k) {
+  const r = n => bhash(i, k * 10 + n);
+  if (kind === 'spire') { c.moveTo(x - w * 0.5, base); c.lineTo(x - w * 0.18, base - h * 0.7); c.lineTo(x - w * 0.05, base - h); c.lineTo(x + w * 0.12, base - h * 0.62); c.lineTo(x + w * 0.5, base); }
+  else if (kind === 'cap') { const sw = w * 0.12; c.rect(x - sw, base - h * 0.8, sw * 2, h * 0.8); c.moveTo(x + w * 0.5, base - h * 0.78); c.ellipse(x, base - h * 0.78, w * 0.5, h * 0.3, 0, 0, Math.PI, true); }
+  else if (kind === 'col') { const cw = w * 0.16; c.rect(x - cw, base - h, cw * 2, h); c.rect(x - cw * 1.6, base - h - 8, cw * 3.2, 9); if (r(1) < 0.4) c.rect(x - cw * 1.6, base - h * 0.4, cw * 3.2, 8); }
+  else if (kind === 'shard') { c.moveTo(x - w * 0.3, base); c.lineTo(x - w * 0.12 + r(2) * 8, base - h); c.lineTo(x + w * 0.1, base - h * 0.75); c.lineTo(x + w * 0.3, base); c.moveTo(x + w * 0.1, base); c.lineTo(x + w * 0.32, base - h * 0.55); c.lineTo(x + w * 0.5, base); }
+  else if (kind === 'kelp') { const sw = Math.sin(time * 0.7 + i) * 10; c.moveTo(x - 4, base); c.bezierCurveTo(x - 14 + sw, base - h * 0.35, x + 12 - sw, base - h * 0.7, x + sw, base - h); c.bezierCurveTo(x + 14 - sw, base - h * 0.7, x - 4 + sw, base - h * 0.35, x + 6, base); }
+  else if (kind === 'dune') { c.moveTo(x - w, base); c.quadraticCurveTo(x - w * 0.2, base - h * 0.5, x, base - h * 0.45); c.quadraticCurveTo(x + w * 0.4, base - h * 0.4, x + w, base); }
+  else { c.moveTo(x - w * 0.6, base); c.quadraticCurveTo(x - w * 0.5, base - h * 0.8, x - w * 0.1, base - h); c.quadraticCurveTo(x + w * 0.4, base - h * 0.9, x + w * 0.6, base); }
+}
+function drawBgLayers(th, rgb, depth) {
+  const mix = (a, b, t) => `rgb(${(a[0] + (b[0] - a[0]) * t) | 0},${(a[1] + (b[1] - a[1]) * t) | 0},${(a[2] + (b[2] - a[2]) * t) | 0})`;
+  const sky = bgCol[1], hz = bgCol[2];
+  const L = [[0.06, 300, 40, 0.25], [0.14, 350, 55, 0.5], [0.26, 400, 65, 0.75], [0.42, 460, 60, 1]];
+  // shafts of light from above, behind the near layers
+  if (th.shafts) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 4; i++) {
+      const x = ((i * 337 - cam.x * 0.1) % (VW + 400) + VW + 400) % (VW + 400) - 200, sw = Math.sin(time * 0.3 + i * 2) * 30, a = 0.035 + 0.02 * Math.sin(time * 0.5 + i);
+      const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, `rgba(${th.shafts},${a})`); g.addColorStop(1, `rgba(${th.shafts},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, -10); ctx.lineTo(x + 60 + i * 10, -10); ctx.lineTo(x + 260 + sw, VH); ctx.lineTo(x + 140 + sw, VH); ctx.fill();
     }
-    ctx.lineTo(VW, VH); ctx.fill();
+    ctx.restore();
   }
+  L.forEach(([par, base0, amp, near], li) => {
+    const col = mix(sky, bgCol[li < 2 ? 3 : 4], near), dark = mix(bgCol[li < 2 ? 3 : 4], [0, 0, 0], (near - 0.25) * 0.5);
+    const off = cam.x * par, seg = 60, base = base0 - depth * par * 0.5;
+    ctx.fillStyle = li < 2 ? col : dark; ctx.beginPath(); ctx.moveTo(0, VH);
+    for (let sx = -seg; sx <= VW + seg; sx += seg / 2) {
+      const wx = sx + off + li * 977, i = Math.floor(wx / seg), f = wx / seg - i;
+      const h0 = farHills[((i % 80) + 80) % 80], h1 = farHills[(((i + 1) % 80) + 80) % 80];
+      ctx.lineTo(sx, base - (h0 + (h1 - h0) * (f * f * (3 - 2 * f))) * amp);
+    }
+    ctx.lineTo(VW, VH); ctx.closePath();
+    // skyline features on the ridge
+    const sp = 150 - li * 20, i0 = Math.floor((off - 200) / sp), i1 = Math.ceil((off + VW + 200) / sp);
+    for (let i = i0; i <= i1; i++) {
+      if (bhash(i, li) > (th.bg === 'rock' ? 0.35 : 0.6)) continue;
+      const x = i * sp + bhash(i, li + 20) * sp - off, h = (60 + bhash(i, li + 40) * 120) * (0.5 + near * 0.6), w = 40 + bhash(i, li + 60) * 60 * (0.6 + near);
+      ctx.moveTo(x, base + 30); bgShape(ctx, th.bg, x, base + 30, h + 30, w, i, li);
+    }
+    ctx.fill();
+    if (th.ceil) {                                    // the cave roof: hanging teeth, nearer ones longer
+      ctx.beginPath(); const top = -40 + depth * par * 0.3 * 0, ce = 70 + near * 40;
+      ctx.moveTo(-10, -10);
+      for (let sx = -40; sx <= VW + 40; sx += 20) { const wx = sx + off, i = Math.floor(wx / 20); ctx.lineTo(sx - (wx - i * 20), top + ce * 0.4 + bhash(i, li + 80) * 20); if (bhash(i, li + 90) < 0.35) { const tl = ce * (0.6 + bhash(i, li + 95) * 1.4); ctx.lineTo(sx - (wx - i * 20) + 7, top + ce * 0.4 + tl); ctx.lineTo(sx - (wx - i * 20) + 14, top + ce * 0.45); } }
+      ctx.lineTo(VW + 10, -10); ctx.fill();
+    }
+    // haze over everything drawn so far: far layers sink into the air
+    const g = ctx.createLinearGradient(0, base - amp * 2, 0, VH); g.addColorStop(0, `rgba(${hz[0] | 0},${hz[1] | 0},${hz[2] | 0},0)`); g.addColorStop(1, `rgba(${hz[0] | 0},${hz[1] | 0},${hz[2] | 0},${0.35 - li * 0.06})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  });
+}
+
+/* Foreground: dark, out-of-focus silhouettes that slide faster than the world. They only rise from the bottom
+   (or hang from the top) of the screen where the world behind them is rock, so they never hide the play. */
+function drawForeground() {
+  const PAR = 1.45, sp = 210, off = cam.x * PAR, i0 = Math.floor((off - 300) / sp), i1 = Math.ceil((off + VW + 300) / sp);
+  const th = themeAt(Math.floor((cam.x + VW / 2) / TILE), Math.floor((cam.y + VH / 2) / TILE)), dc = hexRGB(th.deep[0]).map(v => v * 0.35 | 0);
+  ctx.save();
+  for (const top of [0, 1]) for (let i = i0; i <= i1; i++) {
+    if (bhash(i, 300 + top) > 0.45) continue;
+    const x = i * sp + bhash(i, 310 + top) * sp - off, w = 70 + bhash(i, 320 + top) * 130, h = 40 + bhash(i, 330 + top) * 60;
+    const wx = cam.x + x, wy = top ? cam.y + 6 : cam.y + VH - 6;     // only over rock
+    const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE), solid = (a, b) => { const t = tileAt(a, b); return t === '#' || t === 'I'; };
+    if (!solid(tx, ty) || !solid(Math.floor((wx - w * 0.4) / TILE), ty) || !solid(Math.floor((wx + w * 0.4) / TILE), ty)) continue;
+    const y0 = top ? 0 : VH;
+    const g = ctx.createLinearGradient(0, y0, 0, top ? h : VH - h);
+    g.addColorStop(0, `rgba(${dc[0]},${dc[1]},${dc[2]},.97)`); g.addColorStop(1, `rgba(${dc[0]},${dc[1]},${dc[2]},.85)`);
+    ctx.fillStyle = g; ctx.beginPath();
+    if (top) { ctx.moveTo(x - w / 2, 0); ctx.quadraticCurveTo(x - w * 0.3, h * 0.5, x - w * 0.1, h * 0.55); ctx.lineTo(x, h); ctx.lineTo(x + w * 0.08, h * 0.5); ctx.quadraticCurveTo(x + w * 0.35, h * 0.45, x + w / 2, 0); }
+    else { ctx.moveTo(x - w / 2, VH); ctx.quadraticCurveTo(x - w * 0.42, VH - h, x - w * 0.05, VH - h); ctx.quadraticCurveTo(x + w * 0.4, VH - h * 0.9, x + w / 2, VH);
+      for (let k = 0; k < th.blades + 1; k++) { const bx = x - w * 0.35 + bhash(i, 340 + k) * w * 0.7, bh = 14 + bhash(i, 350 + k) * 22; ctx.moveTo(bx - 3, VH - h * 0.8); ctx.quadraticCurveTo(bx + 4, VH - h * 0.8 - bh * 0.6, bx + 6, VH - h * 0.8 - bh); ctx.quadraticCurveTo(bx + 3, VH - h * 0.8 - bh * 0.4, bx + 3, VH - h * 0.8); } }
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${th.topA},.10)`; ctx.lineWidth = 2; ctx.stroke();      // a faint rim so the near shapes read against the dark
+  }
+  ctx.restore();
+}
+// Light catches the faces of the rock that turn towards it: what gives the walls their solidity.
+function drawRims(lights) {
+  const vis = lights.filter(l => l.i > 0.3 && l.r > 30 && l.x + l.r > cam.x && l.x - l.r < cam.x + VW && l.y + l.r > cam.y && l.y - l.r < cam.y + VH);
+  if (!vis.length) return;
+  const rock = (x, y) => { const t = tileAt(x, y); return t === '#' || t === 'I'; };
+  ctx.lineCap = 'round';
+  forVisibleTiles((x, y) => {
+    if (!rock(x, y)) return;
+    for (const [nx, ny] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
+      if (rock(x + nx, y + ny)) continue;
+      const fx = (x + 0.5 + nx * 0.5) * TILE, fy = (y + 0.5 + ny * 0.5) * TILE;
+      let a = 0;
+      for (const l of vis) { const dx = l.x - fx, dy = l.y - fy, d = Math.hypot(dx, dy); if (d >= l.r) continue; const dot = (dx * nx + dy * ny) / (d || 1); if (dot > 0.05) a += dot * (1 - d / l.r) ** 1.4 * l.i; }
+      if (a < 0.03) continue; a = Math.min(a, 1);
+      const tx = -ny, ty = nx;                                   // along the face; pull in where an outer corner was rounded
+      const c0 = !rock(x - tx, y - ty) && !rock(x - tx + nx, y - ty + ny) ? 9 : 0, c1 = !rock(x + tx, y + ty) && !rock(x + tx + nx, y + ty + ny) ? 9 : 0;
+      const ax = fx - tx * (TILE / 2 - c0), ay = fy - ty * (TILE / 2 - c0), bx = fx + tx * (TILE / 2 - c1), by = fy + ty * (TILE / 2 - c1);
+      ctx.strokeStyle = `rgba(255,205,150,${a * 0.22})`; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(ax - nx * 3, ay - ny * 3); ctx.lineTo(bx - nx * 3, by - ny * 3); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,228,190,${a * 0.85})`; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(ax - nx, ay - ny); ctx.lineTo(bx - nx, by - ny); ctx.stroke();
+    }
+  });
+}
+// A soft contact shadow on whatever floor lies just below.
+function groundShadow(x, footY, w) {
+  const tx = Math.floor(x / TILE); let ty = Math.floor((footY - 2) / TILE), d = 0;
+  while (d < 4 && !isSolid(tx, ty)) { ty++; d++; }
+  if (d >= 4) return;
+  const fy = ty * TILE, gap = fy - footY; if (gap < -6) return;
+  const k = clamp(1 - gap / 110, 0, 1), rw = w * (0.6 + 0.4 * k);
+  const g = ctx.createRadialGradient(x, fy, 0, x, fy, rw); g.addColorStop(0, `rgba(0,0,0,${0.55 * k})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.save(); ctx.translate(x, fy); ctx.scale(1, 0.28); ctx.translate(-x, -fy); ctx.fillStyle = g; ctx.fillRect(x - rw, fy - rw, rw * 2, rw * 2); ctx.restore();
+}
+let vignetteCv = null;
+function drawVignette() {
+  if (!vignetteCv) { vignetteCv = mkCv(VW, VH); const v = vignetteCv.getContext('2d'), g = v.createRadialGradient(VW / 2, VH * 0.52, VH * 0.35, VW / 2, VH * 0.52, VW * 0.62); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); v.fillStyle = g; v.fillRect(0, 0, VW, VH); }
+  ctx.drawImage(vignetteCv, 0, 0);
 }
 
 function drawPlayer() {
@@ -2580,7 +2805,7 @@ function drawPlayer() {
   ctx.save(); ctx.translate(fx, fy); ctx.scale(p.sx, p.sy);
   // cloak
   const sway = clamp(-p.vx / 60, -4, 4), lift = p.grounded ? 0 : clamp(p.vy / 160, -3, 3);
-  ctx.fillStyle = '#1b2f4a';
+  { const cg = ctx.createLinearGradient(-f * 11, 0, f * 11, 0); cg.addColorStop(0, '#0e1b2e'); cg.addColorStop(0.55, '#1c3150'); cg.addColorStop(1, '#2e4d74'); ctx.fillStyle = cg; }
   ctx.beginPath();
   ctx.moveTo(-10 + sway, -1 + lift); ctx.quadraticCurveTo(0, 2 + run, 10 + sway, -1 - lift);
   ctx.lineTo(7, -17); ctx.quadraticCurveTo(0, -20, -7, -17); ctx.closePath(); ctx.fill();
@@ -2588,9 +2813,12 @@ function drawPlayer() {
   ctx.fillStyle = '#0c1626';
   ctx.fillRect(-5 + run * 3, -3, 4, 3); ctx.fillRect(2 - run * 3, -3, 4, 3);
   // hood
-  ctx.fillStyle = '#22395a';
+  { const hg = ctx.createRadialGradient(f * 5, -25, 1, f * 1, -21, 11); hg.addColorStop(0, '#3d6390'); hg.addColorStop(0.6, '#22395a'); hg.addColorStop(1, '#132238'); ctx.fillStyle = hg; }
   ctx.beginPath(); ctx.arc(f * 1, -21, 9, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.moveTo(-f * 5, -28); ctx.quadraticCurveTo(-f * 13, -31, -f * 15 - sway, -24 - lift * 2); ctx.lineTo(-f * 6, -19); ctx.fill();
+  // lantern-side rim light on hood and cloak
+  ctx.strokeStyle = 'rgba(255,200,130,.55)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(f * 1, -21, 8.6, f > 0 ? -1.2 : Math.PI - 0.6, f > 0 ? 0.6 : Math.PI + 1.2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,190,120,.35)'; ctx.beginPath(); ctx.moveTo(f * 7, -16); ctx.lineTo(f * 10, -2); ctx.stroke();
   // face + eyes
   ctx.fillStyle = '#060b14'; ctx.beginPath(); ctx.ellipse(f * 3.5, -20.5, 5, 5.5, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#d8eef2'; const blink = (Math.sin(time * 0.9) > 0.985) ? 0.4 : 2.2;
@@ -3086,8 +3314,14 @@ function render() {
   ctx.save(); ctx.translate(ox, oy);
   { const cs = CHUNK * TILE, x0 = Math.max(0, Math.floor((cam.x - 40) / cs)), x1 = Math.min(Math.ceil(W / CHUNK) - 1, Math.floor((cam.x + VW + 40) / cs));
     const y0 = Math.max(0, Math.floor((cam.y - 40) / cs)), y1 = Math.min(Math.ceil(H / CHUNK) - 1, Math.floor((cam.y + VH + 40) / cs));
-    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) { const ch = getChunk(cx, cy); ctx.drawImage(ch.c, ch.X, ch.Y); } }
+    const had = chunkCache.size;
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) { const ch = getChunk(cx, cy), m = CM * TILE, s = CHUNK * TILE; ctx.drawImage(ch.c, m, m, s, s, ch.X, ch.Y, s, s); }
+    // build one chunk of the ring just outside the view per quiet frame, so walking never waits on a new one
+    if (chunkCache.size === had) outer: for (let cy = Math.max(0, y0 - 1); cy <= Math.min(Math.ceil(H / CHUNK) - 1, y1 + 1); cy++) for (let cx = Math.max(0, x0 - 1); cx <= Math.min(Math.ceil(W / CHUNK) - 1, x1 + 1); cx++)
+      if (!chunkCache.has(cy * 1000 + cx)) { getChunk(cx, cy); break outer; } }
   drawProps(); drawGlobs();
+  for (const e of enemies) if (!e.dead && !e.boss && e.type !== 'wing' && e.type !== 'wisp' && e.type !== 'drip') groundShadow(e.x + e.w / 2, e.y + e.h, Math.max(14, e.w * 0.75));
+  if (state !== 'dying') groundShadow(P.x + P.w / 2, P.y + P.h, 17);
   for (const e of enemies) if (!e.dead) drawEnemy(e);
   if (state !== 'dying') drawPlayer();
   drawTides();
@@ -3104,7 +3338,8 @@ function render() {
   dctx.fillStyle = `rgba(2,6,14,${T.darkness})`; dctx.fillRect(0, 0, VW, VH);
   dctx.globalCompositeOperation = 'destination-out';
   dctx.translate(ox, oy);
-  for (const l of collectLights()) {
+  const lights = collectLights();
+  for (const l of lights) {
     if (l.x + l.r < cam.x - 40 || l.x - l.r > cam.x + VW + 40 || l.y + l.r < cam.y - 40 || l.y - l.r > cam.y + VH + 40) continue;
     const g = dctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r);
     g.addColorStop(0, `rgba(0,0,0,${l.i})`); g.addColorStop(0.55, `rgba(0,0,0,${l.i * 0.75})`); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -3138,6 +3373,7 @@ function render() {
   ctx.save(); ctx.translate(ox, oy);
   ctx.globalCompositeOperation = 'lighter';
   if (state !== 'dying' && P._lx) glow(P._lx, P._ly, P.beamOn ? 50 : 60, `rgba(255,190,90,${P.burnout ? 0.1 : 0.22})`);
+  drawRims(lights);
   drawWaylight();
   for (const b of beacons) if (b.lit) glow((b.x + 0.5) * TILE, b.gy * TILE - 40, 70, `rgba(255,170,70,${0.3 * b.glow})`);
   glow((CRY.x + 0.5) * TILE, (CRY.y + 0.5) * TILE, 50, `rgba(140,220,255,${0.1 + 0.4 * crystal.charge})`);
@@ -3181,6 +3417,7 @@ function render() {
   drawPoolEyes();
   drawPrompts();
   ctx.restore();
+  drawForeground(); drawVignette();
 
   drawSpores();
   {
