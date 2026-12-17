@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
   await p.goto('file://' + require('path').resolve(__dirname, '../index.html')); await p.waitForTimeout(800);
   const D = await p.evaluate(() => { const L = window.__lumen; L.newGame(); L.enterEditor(); const m = L.ed.map; const W = 400, H = 200; const rows = [];
     for (let y = 0; y < H; y++) { let r = ''; for (let x = 0; x < W; x++) r += L.tile(x, y); rows.push(r); }
-    return { rows, spawn: m.spawn, ups: m.upgrades, beacons: m.beacons, tides: m.tides || [], areas: m.areas }; });
+    return { rows, spawn: m.spawn, ups: m.upgrades, beacons: m.beacons, tides: m.tides || [], areas: m.areas, hooks: m.hooks || [], range: L.T.lineRange }; });
   await b.close();
   const W = 400, H = 200, g = D.rows;
   const reach2 = ab => {           // fixpoint over both tides: wherever you can be, you can wait for the water to change
@@ -25,7 +25,7 @@ const { chromium } = require('playwright');
     const water = (x, y) => { for (const t of D.tides) if (x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1) return y >= (tide === 'high' ? t.high : t.low); return false; };
     const tc = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? '#' : g[y][x];
     const solid = (x, y) => { const c = tc(x, y); return c === '#' || c === 'I' || c === 'G' || c === 'w' || ((c === 'R' || c === 'B') && !ab.prism); };
-    const open = (x, y) => !solid(x, y) && tc(x, y) !== '~' && tc(x, y) !== 'S';
+    const open = (x, y) => !solid(x, y) && tc(x, y) !== '~' && tc(x, y) !== 'S' && (tc(x, y) !== 'F' || ab.ember);
     const plat = (x, y) => solid(x, y) || tc(x, y) === '=' || tc(x, y) === 'S';
     const wet = (x, y) => open(x, y) && water(x, y);
     const stand = (x, y) => open(x, y) && !wet(x, y) && ((plat(x, y + 1) && tc(x, y + 1) !== '~') || wet(x, y + 1));
@@ -40,6 +40,12 @@ const { chromium } = require('playwright');
         for (const dx of [-1, 1]) for (let d = 1; d <= G; d++) { if (!open(x + dx * d, ty)) break; const tx = x + dx * d; if (stand(tx, ty)) add(ty * W + tx); add(land(tx, ty)); }
         if (up > 0 && stand(x, ty)) add(ty * W + x);
       }
+      if (ab.line) for (const h of D.hooks) {             // Lightline: hang under any hook in reach and in sight
+        const hy = h.y + 1; if (Math.hypot(h.x - x, hy - y) * 32 > D.range || !open(h.x, hy)) continue;
+        let ok = true; const n = Math.ceil(Math.hypot(h.x - x, hy - y) * 4);
+        for (let i = 1; i < n && ok; i++) { const sx = Math.round(x + (h.x - x) * i / n), sy = Math.round(y + (hy - y) * i / n); if (solid(sx, sy)) ok = false; }
+        if (ok) add(hy * W + h.x);
+      }
       return out; };
     floatUp = k => { const x = k % W; let y = (k - x) / W; while (y > 0 && wet(x, y) && open(x, y - 1)) y--; return stand(x, y) ? y * W + x : -1; };
     sinkDown = k => { const x = k % W, y = (k - x) / W; return land(x, y); };
@@ -49,7 +55,7 @@ const { chromium } = require('playwright');
   };
   const areaOf = (x, y) => (D.areas.find(a => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1) || { name: '-' }).name;
   const items = [...D.ups.map(u => ({ n: u.name, x: u.x, y: u.gy - 1 })), ...D.beacons.map(bb => ({ n: 'beacon', x: bb.x, y: bb.gy - 1 }))];
-  const stages = [['none', {}], ['dash', { dash: 1 }], ['dash+updraft', { dash: 1, updraft: 1 }], ['dash+prism', { dash: 1, prism: 1 }], ['all', { dash: 1, updraft: 1, prism: 1 }]];
+  const stages = [['none', {}], ['dash', { dash: 1 }], ['dash+updraft', { dash: 1, updraft: 1 }], ['dash+prism', { dash: 1, prism: 1 }], ['all', { dash: 1, updraft: 1, prism: 1 }], ['all+ember', { dash: 1, updraft: 1, prism: 1, ember: 1 }], ['all+line', { dash: 1, updraft: 1, prism: 1, line: 1 }], ['everything', { dash: 1, updraft: 1, prism: 1, ember: 1, line: 1 }]];
   const first = {};
   for (const [nm, ab] of stages) { const rr = reach2(ab); for (const tide of ['low', 'high']) {
     const s = tide === 'low' ? rr.lo : rr.hi;
