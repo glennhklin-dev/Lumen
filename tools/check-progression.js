@@ -62,5 +62,8 @@ const { chromium } = require('playwright');
     for (const it of items) { const key = `${it.n} @${it.x},${it.y + 1} [${areaOf(it.x, it.y)}]`; if (s.has(it.y * W + it.x) && !first[key]) first[key] = `${nm}/${tide}`; }
   } }
   for (const it of items) { const key = `${it.n} @${it.x},${it.y + 1} [${areaOf(it.x, it.y)}]`; console.log((first[key] || 'NEVER').padEnd(18), key); }
+  const flasks = {};                         // design rule: at most one oil flask per area
+  for (const u of D.ups) if (u.kind === 'fuel') { const a = areaOf(u.x, u.gy - 1); (flasks[a] = flasks[a] || []).push(u.name); }
+  for (const a in flasks) if (flasks[a].length > 1) console.log(`TOO MANY FLASKS in ${a}: ${flasks[a].join(', ')}`);
   console.log(errs);
 })();

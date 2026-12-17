@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.40.0';
+const VERSION = '0.40.1';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -2794,7 +2794,12 @@ const THEMES = {
 const themeAt = (tx, ty) => { const a = areaAt(tx, ty); return THEMES[(a && a.theme) || 'shore'] || THEMES.shore; };
 const CHUNK = 16, CHUNK_KEEP = 40;      // chunks are drawn on first sight and the least recently used are dropped
 let chunkCache = new Map();
-function prerenderLevel() { chunkCache = new Map(); }
+// Chunk canvases are recycled, never left for the garbage collector: phone browsers cap total canvas memory
+// and free it lazily, and past the cap new canvases silently come out blank (whole chunks of rock went missing).
+const chunkPool = [];
+function dropChunk(key) { const ch = chunkCache.get(key); if (!ch) return; chunkCache.delete(key); if (chunkPool.length < 6) chunkPool.push(ch.c); else { ch.c.width = ch.c.height = 0; } }
+function takeChunkCv() { const c = chunkPool.pop(); if (!c) return mkCv(CS, CS); c.width = CS; c.height = CS; return c; }   // setting the size clears it and resets its drawing state
+function prerenderLevel() { for (const k of [...chunkCache.keys()]) dropChunk(k); }
 /* Depth: every chunk is built in layers on a canvas with a 1-tile margin (so shading and shadows run on across chunk seams):
    a back wall behind enclosed caves, the rock cast as a soft shadow onto it, then the rock itself — rounded at its outer corners,
    bevelled at its faces, studded with stones and darkened smoothly towards its core (a per-tile mask scaled up with smoothing). */
@@ -2946,10 +2951,10 @@ function getChunk(cx, cy) {
   smg.globalCompositeOperation = 'source-in'; smg.fillStyle = 'rgba(0,0,0,.8)'; smg.fillRect(0, 0, CS / 8, CS / 8);
   smg.globalCompositeOperation = 'destination-in'; smg.drawImage(chunkCv.wall, -0.75, -1.25, CS / 8, CS / 8);
   lg.globalCompositeOperation = 'source-over'; lg.drawImage(sm, 6, 10, CS, CS); lg.drawImage(R, 0, 0);
-  const c = L; chunkCv.L = mkCv(CS, CS);
+  const c = L; chunkCv.L = takeChunkCv();
   ch = { c, X: cx * CHUNK * TILE, Y: cy * CHUNK * TILE };
   chunkCache.set(key, ch);
-  if (chunkCache.size > CHUNK_KEEP) chunkCache.delete(chunkCache.keys().next().value);
+  if (chunkCache.size > CHUNK_KEEP) dropChunk(chunkCache.keys().next().value);
   return ch;
 }
 
