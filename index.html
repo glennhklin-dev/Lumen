@@ -78,6 +78,7 @@
   <div class="tb" data-a="dash" id="tbDash" style="right:224px;bottom:34px;display:none">Step</div>
   <div class="tb" data-a="hue" id="tbHue" style="right:226px;bottom:100px;display:none">Hue</div>
   <div class="tb" data-a="line" id="tbLine" style="right:292px;bottom:56px;display:none">Line</div>
+ <div class="tb" data-a="form" id="tbForm" style="display:none">Blade</div>
   <div class="tb" data-a="ember" id="tbEmber" style="right:288px;bottom:122px;display:none">Shell</div>
   <div class="tb" data-a="pause"     style="right:12px;top:10px;width:36px;height:36px">II</div>
 </div>
@@ -200,8 +201,12 @@ const TDEF = [
   {k:'flashDist',    v:150,  min:40,  max:400,  s:5,    l:'Flashstep distance (px)'},
   {k:'flashHang',    v:0.12, min:0,   max:0.5,  s:0.01, l:'Flashstep hang + untouchable (s)'},
   {k:'dashCooldown', v:0.35, min:0,   max:2,    s:0.05, l:'Flashstep cooldown (s)'},
-  {k:'updraftMult',  v:0.88, min:0.4, max:1.2,  s:0.02, l:'Updraft height (× jump)'},
-  {k:'updraftCost',  v:10,   min:0,   max:50,   s:1,    l:'Updraft oil cost'},
+  {k:'slashCost',    v:3,    min:0,   max:20,   s:1,    l:'Light Blade oil per slash'},
+  {k:'slashTime',    v:0.18, min:0.06,max:0.5,  s:0.01, l:'Light Blade slash time (s)'},
+  {k:'slashCooldown',v:0.14, min:0,   max:1,    s:0.01, l:'Light Blade recovery (s)'},
+  {k:'slashArc',     v:2.2,  min:0.6, max:3.4,  s:0.1,  l:'Light Blade arc (rad)'},
+  {k:'bladeLen',     v:66,   min:30,  max:140,  s:2,    l:'Light Blade reach (px)'},
+  {k:'bladeHit',     v:0.32, min:0.05,max:2,    s:0.01, l:'Light Blade hit (× 1 s of beam)'},
   {k:'turnTime',     v:0.13, min:0,   max:0.5,  s:0.01, l:'Turnaround time (s)'},
   {k:'lampPush',     v:200,  min:40,  max:800,  s:10,   l:'Lamp pushes foes out (px/s)'},
   {k:'lineRange',    v:360,  min:160, max:600,  s:10,   l:'Lightline reach'},
@@ -220,7 +225,7 @@ const TDEF = [
 ];
 const T = {};
 for (const d of TDEF) if (d.k) T[d.k] = d.v;
-const TKEY = 'lumen.tuning.v12';
+const TKEY = 'lumen.tuning.v13';
 try { const s = JSON.parse(localStorage.getItem(TKEY) || '{}'); for (const k in s) if (k in T) T[k] = +s[k]; } catch (e) {}
 const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } catch (e) {} };
 
@@ -228,7 +233,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.34.0';
+const VERSION = '0.35.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -247,7 +252,7 @@ function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Ma
    ===================================================================== */
 const ACTIONS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-  jump: ['Space', 'KeyZ', 'KeyK'], flash: ['KeyX', 'KeyJ'], interact: ['KeyE', 'KeyC'], dash: ['ShiftLeft', 'ShiftRight', 'KeyL'], hue: ['KeyQ', 'KeyU'], line: ['KeyF', 'KeyI'], ember: ['KeyR', 'KeyO'],
+  jump: ['Space', 'KeyZ', 'KeyK'], flash: ['KeyX', 'KeyJ'], interact: ['KeyE', 'KeyC'], dash: ['ShiftLeft', 'ShiftRight', 'KeyL'], hue: ['KeyQ', 'KeyU'], line: ['KeyF', 'KeyI'], ember: ['KeyR', 'KeyO'], form: ['KeyV', 'KeyY'],
   pause: ['Escape', 'KeyP'], tune: ['KeyT'], start: ['Enter'],
 };
 const codeTo = {}; for (const a in ACTIONS) for (const c of ACTIONS[a]) codeTo[c] = a;
@@ -343,7 +348,7 @@ function pollPad() {
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, b = i => gp.buttons[i] && gp.buttons[i].pressed;
     now.left = ax < -0.4 || b(14); now.right = ax > 0.4 || b(15);
     now.up = ay < -0.5 || b(12); now.down = ay > 0.5 || b(13);
-    now.jump = b(0); now.flash = b(2); now.interact = b(3); now.dash = b(1) || b(5); now.hue = b(4); now.line = b(7); now.ember = b(6);
+    now.jump = b(0); now.flash = b(2); now.interact = b(3); now.dash = b(1) || b(5); now.hue = b(4); now.line = b(7); now.ember = b(6); now.form = b(8) || b(10);
     now.pause = b(9); now.start = b(9) || b(0);
   }
   for (const a in ACTIONS) { const v = !!now[a]; if (v && !pHeld[a]) pressed[a] = true; pHeld[a] = v; }
@@ -431,7 +436,7 @@ function shiftMap(m, dx, dy) {
   for (const a of m.areas) { a.x0 += dx; a.x1 += dx; a.y0 += dy; a.y1 += dy; }
 }
 /* The outer ring, in world coordinates: five hand-built regions wrapped around the old world.
-   Progression: Flashstep (Hollows) opens the Grove → the Prism (Grove) melts colour seals → Updraft (Spires)
+   Progression: Flashstep (Hollows) opens the Grove → the Prism (Grove) melts colour seals → the Light Blade (Spires)
    climbs into the Vents; the tide decides when the Abyss and the Vault's depths and heights can be reached. */
 function addOuterRegions(g, m) {
   const R = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (y > 0 && y < H - 1 && x > 0 && x < W - 1) g[y][x] = c; };
@@ -477,17 +482,18 @@ function addOuterRegions(g, m) {
   L([[205, 19, 211], [215, 19, 221], [225, 19, 231], [235, 19, 241], [244, 19, 247]]);   // a broken bridge between two spires
   R(170, 31, 196, 31, 'I'); R(258, 31, 286, 31, 'I');
   R(239, 28, 242, 73, '.');                                     // a drop into the Rime Hollows (one way back down)
-  R(322, 22, 332, 30, '#');                                     // the Vents' lip: nine tiles of sheer rock (Updraft and Flashstep together)
+  R(322, 23, 332, 30, '#');                                     // the Vents' lip: eight tiles of sheer rock (a jump and a Flashstep)
   m.beacons.push({ x: 140, gy: 31 }); m.lamps.push({ x: 226, gy: 31 });
   m.lore.push({ x: 228, gy: 19, title: "Keeper's Log XV — Why the Sky Is Blue",
     text: "Sunlight is every colour at once. Air scatters the short blue waves far more than the long red ones, so the whole sky glows blue, while a low sun, seen through more air, is left red and gold.\nUp here the air is thin and the sky goes almost black. What flies this high has learned to do without much light." });
-  m.upgrades.push({ x: 251, gy: 22, kind: 'updraft', amt: 1, name: 'Updraft', boss: 'roc' });
+  m.upgrades.push({ x: 251, gy: 22, kind: 'blade', amt: 1, name: 'Light Blade', boss: 'roc' });
   E('wisp', 180, 14, { swarm: 5 }); E('wisp', 300, 10, { size: 'big' }); E('wing', 312, 20, { swarm: 4 }); E('shell', 297, 31, { size: 'big' });
   E('murk', 305, 31, { swarm: 4 }); E('wing', 190, 22, { elite: true }); E('wisp', 315, 16, { elite: true }); E('murk', 150, 31, { swarm: 3 });
   A('Windworn Spires', 'spire', 4, 128, 1, 332, 33);
 
   // ================= CINDER VENTS (E, tier 5) — five chambers stacked down the east edge, sealed in red
-  R(333, 4, 396, 30, '.'); roof(333, 4, 396);                   // V1, the Flue (floor 31), over the Updraft lip
+  R(333, 4, 396, 30, '.'); roof(333, 4, 396);                   // V1, the Flue (floor 31), over the lip
+  R(333, 4, 334, 30, 'K');                                      // a thicket of crystal briars: only the Light Blade cuts through
   L([[344, 27, 349], [372, 26, 378]]); R(384, 18, 396, 30, '#'); L([[380, 27, 382], [377, 24, 379], [380, 21, 382]]);
   R(336, 40, 396, 70, '.'); roof(336, 40, 396);                 // V2 (floor 71)
   R(364, 60, 372, 61, '#'); L([[341, 67, 345], [388, 66, 392]]);
@@ -583,12 +589,12 @@ function addOuterRegions(g, m) {
   m.upgrades.push({ x: 228, gy: 189, kind: 'line', amt: 1, name: 'Lightline', boss: 'eel' });
 
   // ---- Secrets that need the new abilities
-  // Frost Loft (Updraft or Flashstep): off the east end of the Rime Hollows, a ledge five tiles up a sheer wall
+  // Frost Loft (Flashstep): off the east end of the Rime Hollows, a ledge five tiles up a sheer wall
   R(244, 62, 262, 73, '.'); R(243, 71, 243, 73, '.'); R(256, 69, 262, 73, '#');   // only a low doorway from the shaft
   m.upgrades.push({ x: 260, gy: 69, kind: 'power', amt: 20, name: 'Lens Shard' });
   E('wisp', 250, 66, { elite: true });
   A('Frost Loft', 'ice', 3, 243, 60, 262, 74);
-  // Flooded Annex (Flashstep or Updraft): past the crystal door, a trench too wide to jump
+  // Flooded Annex (Flashstep): past the crystal door, a trench too wide to jump
   R(260, 104, 284, 113, '.'); R(266, 114, 271, 115, '~'); R(280, 110, 284, 113, '#');
   m.upgrades.push({ x: 277, gy: 114, kind: 'power', amt: 20, name: 'Lens Shard' });
   E('wing', 276, 107, { elite: true });
@@ -675,7 +681,7 @@ function customMap() { try { const m = JSON.parse(localStorage.getItem(MAP_KEY) 
 function currentMap() { return customMap() || OFFICIAL; }
 function loadMap(m) {
   grid = [];
-  for (let y = 0; y < H; y++) { const row = (m.rows[y] || '').padEnd(W, '#').slice(0, W).split(''); grid.push(row.map(c => '#.~=GDSIRBF'.includes(c) ? c : c === 'w' ? '.' : '#')); }
+  for (let y = 0; y < H; y++) { const row = (m.rows[y] || '').padEnd(W, '#').slice(0, W).split(''); grid.push(row.map(c => '#.~=GDSIRBFK'.includes(c) ? c : c === 'w' ? '.' : '#')); }
   for (let x = 0; x < W; x++) { grid[0][x] = grid[H - 1][x] = '#'; }
   for (let y = 0; y < H; y++) { grid[y][0] = grid[y][W - 1] = '#'; }
   SPAWN = { x: m.spawn.x * TILE + 7, y: m.spawn.gy * TILE - 28 };
@@ -692,7 +698,7 @@ function loadMap(m) {
   }
 }
 const tileAt = (x, y) => (x < 0 || x >= W || y < 0 || y >= H) ? '#' : grid[y][x];
-const isSolid = (x, y) => { const c = tileAt(x, y); return c === '#' || c === 'D' || c === 'G' || c === 'w' || c === 'I' || c === 'R' || c === 'B' || c === 'X'; };
+const isSolid = (x, y) => { const c = tileAt(x, y); return c === '#' || c === 'D' || c === 'G' || c === 'w' || c === 'I' || c === 'R' || c === 'B' || c === 'X' || c === 'K'; };
 const blocksLight = (x, y) => { const c = tileAt(x, y); return c === '#' || c === 'D' || c === 'G' || c === 'I' || c === 'R' || c === 'B'; };
 /* Water glass: tanks bend the lantern's light. A prism tank turns it toward its base; a lens bowl
    gathers it to a focal point. Darkglass ('G') shrugs off diffuse light but shatters under a focus. */
@@ -766,7 +772,7 @@ let UPG_DEF = [
   { x: 167, gy: 24, kind: 'mask', amt: 1, name: 'Glass Heart', sealed: true },   // rests on the ceiling seal; drifts down when freed
 ];
 let upgs = [];
-const freshUpgrades = () => ({ got: new Set(), fuel: 0, masks: 0, power: 0, range: 0, wide: 0, dash: false, updraft: false, prism: false, line: false, ember: false, hue: 'white' });
+const freshUpgrades = () => ({ got: new Set(), fuel: 0, masks: 0, power: 0, range: 0, wide: 0, dash: false, blade: false, form: 'beam', prism: false, line: false, ember: false, hue: 'white' });
 let upgrades = freshUpgrades();
 /* Prism colours: red light carries furthest (as in water and haze); blue spreads wide and bites hard up close. */
 const HUES = {
@@ -784,13 +790,13 @@ const UPG_KINDS = {
   range:   { head: 'Lantern upgrade found', desc: 'A long-focus lens. Your beam reaches further.', stat: ['Beam reach', v => Math.round(v) + ' px'] },
   wide:    { head: 'Lantern upgrade found', desc: 'A wide-angle lens. Your beam spreads wider.', stat: ['Beam width', v => Math.round(v) + '°'] },
   dash:    { head: 'Ability found', desc: 'Step through your own light: blink to where you aim. Walls stop you; once per jump.', hint: 'Shift / L  ·  Step button  (aims with the beam)' },
-  updraft: { head: 'Ability found', desc: 'Flare the lantern downward to jump again in mid-air. Costs a little oil.', hint: 'Jump again while in the air' },
+  blade:   { head: 'Ability found', desc: 'Press your light into a short blade. Switch forms, and the light button cuts an arc in front of you: quick, close, cheap in oil. It cuts briars and turns shots aside.', hint: 'V / Y  ·  Blade button  (switch beam ↔ blade)' },
   line:    { head: 'Ability found', desc: 'Cast a thread of light to a light hook, a lit lamp or a lit beacon, and ride it there. Jump off, or cast again to chain.', hint: 'F / I  ·  Line button  (aim with ↑ ↓ ← →)' },
   ember:   { head: 'Ability found', desc: 'Wrap yourself in flame for a moment: nothing can hurt you, curtains of fire part, and whatever you touch burns. Costs oil.', hint: 'R / O  ·  Shell button' },
   prism:   { head: 'Ability found', desc: 'Split your light: red reaches far, blue burns wide. Colour seals and shielded foes answer to their own hue.', hint: 'Q / U  ·  Hue button  (white → red → blue)' },
 };
 const upgStatNow = k => k === 'prism' ? 0 : k === 'mask' ? P.maxMasks : k === 'fuel' ? P.maxFuel : k === 'power' ? 100 * beamPower() : k === 'range' ? beamRangeNow() : k === 'wide' ? beamHalfNow() * 2 : 0;
-function syncAbilityUI() { for (const [id, k] of [['tbDash', 'dash'], ['tbHue', 'prism'], ['tbLine', 'line'], ['tbEmber', 'ember']]) { const b = document.getElementById(id); if (b) b.style.display = upgrades[k] ? '' : 'none'; } }
+function syncAbilityUI() { for (const [id, k] of [['tbDash', 'dash'], ['tbHue', 'prism'], ['tbLine', 'line'], ['tbEmber', 'ember'], ['tbForm', 'blade']]) { const b = document.getElementById(id); if (b) b.style.display = upgrades[k] ? '' : 'none'; } }
 
 /* =====================================================================
    World state
@@ -832,7 +838,7 @@ function newPlayer() {
   return { x: SPAWN.x, y: SPAWN.y, w: 18, h: 28, vx: 0, vy: 0, facing: 1, grounded: false, coyote: 0, jumpBuf: 0, jumping: false,
     fuel: T.fuelMax + upgrades.fuel, maxFuel: T.fuelMax + upgrades.fuel, beamOn: false, beamAng: 0, beamAge: 0, prevTouchAim: null, burnout: false, regenT: 0, rays: null, beamO: null, pogoCD: 0,
     masks: 5 + upgrades.masks, maxMasks: 5 + upgrades.masks, grabbed: null, escape: 0, chill: 0, sandT: 0, embers: 0, inv: 0, hurtLock: 0, hazard: 0, sx: 1, sy: 1,
-    dropT: 0, dust: 0, anim: 0, dashT: 0, dashCD: 0, dashDir: 1, airDash: true, airJump: true, lastSafe: { x: SPAWN.x, y: SPAWN.y }, maskLost: 0, line: null, emberT: 0, emberCD: 0, dimT: 0, inFire: false, _fire: null };
+    dropT: 0, dust: 0, anim: 0, dashT: 0, dashCD: 0, dashDir: 1, airDash: true, airJump: true, lastSafe: { x: SPAWN.x, y: SPAWN.y }, maskLost: 0, line: null, slash: null, slashCD: 0, emberT: 0, emberCD: 0, dimT: 0, inFire: false, _fire: null };
 }
 const ETYPES = { murk: { w: 24, h: 20, hp: 1.6 }, wing: { w: 22, h: 14, hp: 1.0 }, shell: { w: 30, h: 22, hp: 3.2 }, drip: { w: 18, h: 16, hp: 0.9 },
   crawler: { w: 26, h: 12, hp: 1.4 }, wisp: { w: 16, h: 16, hp: 1.2 }, bloat: { w: 20, h: 18, hp: 4.0 } };
@@ -1436,17 +1442,24 @@ function tickPlayer(dt) {
     const o = beamOrigin(p); burst(o.x, o.y, 10, { color: hueNow().col, add: true, smin: 30, smax: 120, lmin: 0.2, lmax: 0.4 });
   }
   if (jumpNow) p.jumpBuf = T.jumpBuffer; else p.jumpBuf -= dt;
-  take('flash');
+  const flashNow = take('flash');
+  if (take('form') && upgrades.blade) {                         // switch forms: beam ↔ blade
+    upgrades.form = upgrades.form === 'blade' ? 'beam' : 'blade'; p.beamOn = false; p.slash = null;
+    burst(p.x + p.w / 2, p.y + p.h / 2, 12, { color: hueNow().col, add: true, smin: 40, smax: 160, lmin: 0.15, lmax: 0.35 });
+    toast(upgrades.form === 'blade' ? 'Light Blade.' : 'Beam.', 0.9);
+  }
   const lineNow = take('line'), emberNow = take('ember');
   if (p.dimT > 0) p.dimT -= dt;
   if (emberNow && upgrades.ember && p.hurtLock <= 0) startEmber(p);
   tickEmber(p, dt);
+  if (bladeForm() && (flashNow || isHeld('flash')) && !p.slash && p.hurtLock <= 0) startSlash(p, aimTarget(p, (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0), isHeld('up'), isHeld('down')));
+  tickSlash(p, dt);
   p.inFire = !(p.emberT > 0) && hasF(p.x, p.y, p.w, p.h);
   if (p.inFire) hurtPlayer(p.x + p.w / 2 + p.facing * 6);
   p._lineTarget = upgrades.line && !p.line ? pickAnchor(p, lineAim(p, ix, U, D)) : null;
 
   // Lantern beam: hold to pour light, burning fuel. Fuel recovers after a short rest.
-  const want = isHeld('flash') && p.hurtLock <= 0 && !p.burnout;
+  const want = isHeld('flash') && p.hurtLock <= 0 && !p.burnout && !bladeForm();
   const target = aimTarget(p, ix, U, D);
   if (want && !p.beamOn) {
     if (p.fuel > T.igniteCost) {
@@ -1535,13 +1548,6 @@ function tickPlayer(dt) {
       dust(p.x + p.w / 2, p.y + p.h, 6);
     }
     p.jumpBuf = 0; p.coyote = 0; p.grounded = false;
-  } else if (jumpNow && !p.grounded && upgrades.updraft && p.airJump && p.hurtLock <= 0 && !inSand) {
-    // Updraft: flare the lantern straight down and ride the light up once more
-    if (p.fuel >= T.updraftCost) {
-      p.airJump = false; p.fuel -= T.updraftCost; p.regenT = T.regenDelay; p.jumpBuf = 0; p.dashT = 0;
-      p.vy = -jumpVel() * T.updraftMult; p.jumping = true; p.sx = 0.85; p.sy = 1.2;
-      burst(p.x + p.w / 2, p.y + p.h, 22, { color: '#ffe3a1', add: true, ang: Math.PI / 2, spread: 0.5, smin: 120, smax: 380, lmin: 0.2, lmax: 0.45 });
-    } else burst(p.x + p.w / 2, p.y + p.h, 5, { color: '#7a6a55', g: -40, smin: 20, smax: 60, lmin: 0.3, lmax: 0.6 });
   }
   if (p.grounded) p.airJump = true;
   if (p.jumping && !JH && p.vy < 0) { p.vy *= T.jumpCut; p.jumping = false; }
@@ -1958,6 +1964,79 @@ function tickEnemies(dt) {
     if ((e.type === 'drip' && e.state === 'hang') || e.type === 'crawler') continue;   // a crawler's attack is its grab
     if (overlap({ x: p.x + 2, y: p.y + 3, w: p.w - 4, h: p.h - 3 }, e)) hurtPlayer(ecx, TIER.dmg[e.tier || 1]);
   }
+}
+
+/* =====================================================================
+   Light Blade: the lantern's light pressed into a short edge. Toggle forms (V / Y, touch Blade); in blade form
+   the light button slashes an arc in front of you instead of pouring a beam. Close, fast, cheap in oil; it cuts
+   briars (K) and knocks shots aside, but it lights nothing at a distance and can't dissolve seals.
+   ===================================================================== */
+const bladeForm = () => upgrades.blade && upgrades.form === 'blade';
+function startSlash(p, aim) {
+  if (p.slashCD > 0) return;
+  if (p.fuel < T.slashCost) { burst(p.x + p.w / 2, p.y + p.h / 2, 5, { color: '#7a6a55', g: -40, smin: 20, smax: 60, lmin: 0.3, lmax: 0.6 }); return; }
+  p.fuel -= T.slashCost; p.regenT = T.regenDelay * 0.5;
+  const s = Math.cos(aim) >= 0 ? 1 : -1;                // sweep over the top, toward the aim
+  p.slash = { t: 0, a0: aim - s * T.slashArc / 2, a1: aim + s * T.slashArc / 2, hit: new Set() };
+  p.slashCD = T.slashTime + T.slashCooldown;
+  if (Math.abs(Math.cos(aim)) > 0.2) p.facing = Math.cos(aim) > 0 ? 1 : -1;
+  p.sx = 1.12; p.sy = 0.9;                               // a small lunge into the cut
+}
+function tickSlash(p, dt) {
+  p.slashCD -= dt;
+  const S = p.slash; if (!S) return;
+  const k0 = clamp(S.t / T.slashTime, 0, 1); S.t += dt; const k1 = clamp(S.t / T.slashTime, 0, 1);
+  const ease = k => 1 - (1 - k) * (1 - k), a0 = S.a0 + (S.a1 - S.a0) * ease(k0), a1 = S.a0 + (S.a1 - S.a0) * ease(k1);
+  S.cur = a1;
+  const cx = p.x + p.w / 2, cy = p.y + p.h * 0.45, R = T.bladeLen, lo = Math.min(a0, a1) - 0.15, hi = Math.max(a0, a1) + 0.15;
+  const inArc = (x, y, pad) => { const d = Math.hypot(x - cx, y - cy); if (d > R + pad) return false; if (d < 14) return true; const a = Math.atan2(y - cy, x - cx); for (const o of [0, 2 * Math.PI, -2 * Math.PI]) if (a + o >= lo && a + o <= hi) return true; return false; };
+  for (const e of enemies) {
+    if (e.dead || S.hit.has(e) || !inArc(e.x + e.w / 2, e.y + e.h / 2, Math.max(e.w, e.h) / 2)) continue;
+    S.hit.add(e);
+    const ang = Math.atan2(e.y + e.h / 2 - cy, e.x + e.w / 2 - cx);
+    burnEnemy(e, p, T.bladeHit / T.focusMult, { ang, focus: true });
+    if (!e.hue || e.hue === upgrades.hue) { freeze = Math.max(freeze, 0.05); addShake(3); burst(e.x + e.w / 2, e.y + e.h / 2, 12, { color: hueNow().col, add: true, ang, spread: 0.7, smin: 80, smax: 260, lmin: 0.15, lmax: 0.35 }); }
+  }
+  for (const g of globs) if (!g.dead && inArc(g.x, g.y, 6)) { g.dead = true; burst(g.x, g.y, 8, { color: '#fff0c8', add: true, smin: 40, smax: 160, lmin: 0.15, lmax: 0.3 }); }
+  // briars in reach of the edge are cut away
+  for (let ty = Math.floor((cy - R) / TILE); ty <= Math.floor((cy + R) / TILE); ty++) for (let tx = Math.floor((cx - R) / TILE); tx <= Math.floor((cx + R) / TILE); tx++)
+    if (tileAt(tx, ty) === 'K' && inArc((tx + 0.5) * TILE, (ty + 0.5) * TILE, 16)) cutBriar(tx, ty);
+  if (S.t >= T.slashTime) p.slash = null;
+}
+function cutBriar(tx, ty) {
+  grid[ty][tx] = '.';
+  burst((tx + 0.5) * TILE, (ty + 0.5) * TILE, 14, { color: '#c8b0ff', add: true, smin: 40, smax: 200, lmin: 0.25, lmax: 0.6 });
+  burst((tx + 0.5) * TILE, (ty + 0.5) * TILE, 8, { color: '#2a1c3a', g: 400, smin: 40, smax: 160, lmin: 0.4, lmax: 0.8, zmin: 2, zmax: 4 });
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) chunkCache.delete(Math.floor((ty + dy) / CHUNK) * 1000 + Math.floor((tx + dx) / CHUNK));
+}
+function drawSlash() {                                  // glow pass: the arc of the cut and its fading trail
+  const p = P, S = p.slash; if (!S || S.cur === undefined) return;
+  const cx = p.x + p.w / 2, cy = p.y + p.h * 0.45, R = T.bladeLen, k = clamp(S.t / T.slashTime, 0, 1), col = hueNow().col, rgb = hexRGB(col);
+  const tail = S.a0 + (S.cur - S.a0) * Math.max(0, k - 0.45) / 0.55, dir = S.a1 > S.a0;
+  ctx.save(); ctx.lineCap = 'round';
+  for (const [w, a, r] of [[14, 0.16, R * 0.78], [6, 0.45, R * 0.86], [2, 0.95, R * 0.9]]) {
+    ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a * (1 - k * 0.6)})`; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.arc(cx, cy, r, tail, S.cur, !dir); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,248,230,.95)'; ctx.lineWidth = 2.5; ctx.beginPath();     // the edge itself
+  ctx.moveTo(cx + Math.cos(S.cur) * 12, cy + Math.sin(S.cur) * 12); ctx.lineTo(cx + Math.cos(S.cur) * R, cy + Math.sin(S.cur) * R); ctx.stroke();
+  glow(cx + Math.cos(S.cur) * R * 0.7, cy + Math.sin(S.cur) * R * 0.7, 26, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},.45)`);
+  ctx.restore();
+}
+function drawBriars() {                                 // crystal briars: dark, crooked thorned stems with pale tips
+  forVisibleTiles((x, y) => {
+    if (tileAt(x, y) !== 'K') return;
+    const px = x * TILE, py = y * TILE, r = mulberry(x * 92821 + y * 31337);
+    ctx.strokeStyle = '#3a2a52'; ctx.lineWidth = 3.5;
+    for (let i = 0; i < 3; i++) {
+      let sx = px + 4 + r() * 24, sy = py + TILE + 2; ctx.beginPath(); ctx.moveTo(sx, sy);
+      for (let k = 0; k < 3; k++) { sx += (r() - 0.5) * 14; sy -= 10 + r() * 4; ctx.lineTo(sx, sy); }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(200,170,255,.35)'; ctx.lineWidth = 1; ctx.stroke(); ctx.strokeStyle = '#3a2a52'; ctx.lineWidth = 3.5;
+    }
+    ctx.fillStyle = '#d8c8ff';
+    for (let i = 0; i < 7; i++) { const tx = px + r() * TILE, ty = py + r() * TILE, a = r() * 6.28; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + Math.cos(a) * 6, ty + Math.sin(a) * 6); ctx.lineTo(tx + Math.cos(a + 0.5) * 2, ty + Math.sin(a + 0.5) * 2); ctx.fill(); }
+  });
 }
 
 /* =====================================================================
@@ -2651,7 +2730,7 @@ function tick(dt) {
       else if (k === 'power' || k === 'range' || k === 'wide') upgrades[k] += amt;
       else { upgrades[k] = true; syncAbilityUI(); }
       if (k !== 'mask') P.fuel = P.maxFuel;
-      burst(u.px, u.py, 60, { color: mask ? '#bfe6ff' : k === 'dash' || k === 'updraft' || k === 'prism' || k === 'line' || k === 'ember' ? '#ff9a4a' : k === 'fuel' ? '#f2b347' : '#e8f6ff', add: true, smin: 80, smax: 360, lmin: 0.5, lmax: 1.2 });
+      burst(u.px, u.py, 60, { color: mask ? '#bfe6ff' : k === 'dash' || k === 'blade' || k === 'prism' || k === 'line' || k === 'ember' ? '#ff9a4a' : k === 'fuel' ? '#f2b347' : '#e8f6ff', add: true, smin: 80, smax: 360, lmin: 0.5, lmax: 1.2 });
       reveal = { u, k, from, to: upgStatNow(k), x: u.px - cam.x, y: u.py - cam.y };
       state = 'reveal'; stateT = 0; clearPressed(); toasts = [];
     }
@@ -3590,6 +3669,7 @@ function collectLights() {
   L.push({ x: (SRC.x + 0.5) * TILE, y: (SRC.y + 0.5) * TILE, r: 70, i: 0.9 });
   for (const h of HOOK_DEF) L.push({ x: (h.x + 0.5) * TILE, y: (h.y + 0.5) * TILE, r: 46, i: 0.6 });
   if (p.emberT > 0) L.push({ x: p.x + p.w / 2, y: p.y + p.h / 2, r: 130, i: 0.9 });
+  if (p.slash && p.slash.cur !== undefined) L.push({ x: p.x + p.w / 2 + Math.cos(p.slash.cur) * T.bladeLen * 0.6, y: p.y + p.h * 0.45 + Math.sin(p.slash.cur) * T.bladeLen * 0.6, r: 100, i: 0.8 });
   forVisibleTiles((x, y) => { if (tileAt(x, y) === 'F' && y % 2 === 0) L.push({ x: (x + 0.5) * TILE, y: (y + 0.5) * TILE, r: 64, i: 0.55 }); });
   if (boss && boss.def.kind === 'forge') {
     const e = boss.parts[0], A = arenaPx(boss.def);
@@ -3620,7 +3700,7 @@ function render() {
     // build one chunk of the ring just outside the view per quiet frame, so walking never waits on a new one
     if (chunkCache.size === had) outer: for (let cy = Math.max(0, y0 - 1); cy <= Math.min(Math.ceil(H / CHUNK) - 1, y1 + 1); cy++) for (let cx = Math.max(0, x0 - 1); cx <= Math.min(Math.ceil(W / CHUNK) - 1, x1 + 1); cx++)
       if (!chunkCache.has(cy * 1000 + cx)) { getChunk(cx, cy); break outer; } }
-  drawProps(); drawHooks(); drawGlobs();
+  drawProps(); drawBriars(); drawHooks(); drawGlobs();
   for (const e of enemies) if (!e.dead && !e.boss && e.type !== 'wing' && e.type !== 'wisp' && e.type !== 'drip') groundShadow(e.x + e.w / 2, e.y + e.h, Math.max(14, e.w * 0.75));
   if (state !== 'dying') groundShadow(P.x + P.w / 2, P.y + P.h, 17);
   for (const e of enemies) if (!e.dead) drawEnemy(e);
@@ -3675,7 +3755,7 @@ function render() {
   ctx.globalCompositeOperation = 'lighter';
   if (state !== 'dying' && P._lx) glow(P._lx, P._ly, P.beamOn ? 50 : 60, `rgba(255,190,90,${P.burnout ? 0.1 : 0.22})`);
   drawRims(lights);
-  drawWaylight(); drawLineFx(); drawBossGlow();
+  drawWaylight(); drawLineFx(); drawBossGlow(); drawSlash();
   for (const b of beacons) if (b.lit) glow((b.x + 0.5) * TILE, b.gy * TILE - 40, 70, `rgba(255,170,70,${0.3 * b.glow})`);
   glow((CRY.x + 0.5) * TILE, (CRY.y + 0.5) * TILE, 50, `rgba(140,220,255,${0.1 + 0.4 * crystal.charge})`);
   if (beam.pts.length > 1) { ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,200,110,.14)'; ctx.lineWidth = 22; strokePts(ctx, beam.pts); }
@@ -3730,7 +3810,7 @@ function render() {
       ctx.fillText(t.text, 0, 92 + i * 26); ctx.globalAlpha = 1;
     }
     drawBossBar();
-    if (areaCard) drawAreaNote(-VW / 2 / uiScale + 26, 112 + (upgrades.prism ? 20 : 0) + (seenTide ? 20 : 0));   // below the HUD's prism / tide lines
+    if (areaCard) drawAreaNote(-VW / 2 / uiScale + 26, 112 + (upgrades.prism ? 20 : 0) + (upgrades.blade ? 20 : 0) + (seenTide ? 20 : 0));   // below the HUD's prism / tide lines
     ctx.restore();
   }
   let f = fade;
@@ -3890,6 +3970,11 @@ function drawHUD() {
     ctx.fillStyle = hueNow().col; ctx.beginPath(); ctx.moveTo(30, ly - 7); ctx.lineTo(36, ly + 4); ctx.lineTo(24, ly + 4); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(233,220,184,.75)'; ctx.font = `italic 13px ${FONT}`; ctx.fillText(upgrades.hue, 42, ly + 3); ly += 20;
   }
+  if (upgrades.blade) {                                    // which form the light takes
+    ctx.strokeStyle = hueNow().col; ctx.lineWidth = 2; ctx.beginPath();
+    if (upgrades.form === 'blade') { ctx.moveTo(24, ly + 4); ctx.lineTo(36, ly - 8); } else { ctx.moveTo(24, ly - 2); ctx.lineTo(36, ly - 6); ctx.moveTo(24, ly - 2); ctx.lineTo(36, ly + 2); }
+    ctx.stroke(); ctx.fillStyle = 'rgba(233,220,184,.75)'; ctx.font = `italic 13px ${FONT}`; ctx.fillText(upgrades.form === 'blade' ? 'blade' : 'beam', 42, ly + 3); ly += 20;
+  }
   if (seenTide) {                                          // the tide, once you've met it
     const ph = tidePhase(), f = tideFrac();
     ctx.strokeStyle = 'rgba(150,210,230,.8)'; ctx.lineWidth = 1.5; ctx.beginPath();
@@ -3939,7 +4024,7 @@ function drawLog() {
 }
 const CONTROLS = [
   ['Move', '← →  /  A D'], ['Aim up / down', '↑ ↓  /  W S'], ['Jump (hold = higher)', 'Space / Z / K'],
-  ['Lantern beam (hold)', 'X / J   — aim with ↑ ↓ ← →'], ['Read / turn mirror', 'E / C'], ['Flashstep (once found)', 'Shift / L'], ['Prism colour (once found)', 'Q / U'], ['Lightline (once found)', 'F / I'], ['Ember Shell (once found)', 'R / O'],
+  ['Lantern beam (hold)', 'X / J   — aim with ↑ ↓ ← →'], ['Read / turn mirror', 'E / C'], ['Flashstep (once found)', 'Shift / L'], ['Prism colour (once found)', 'Q / U'], ['Lightline (once found)', 'F / I'], ['Light Blade form (once found)', 'V / Y'], ['Ember Shell (once found)', 'R / O'],
   ['Pause', 'Esc / P'], ['Feel tuning panel', 'T'], ['Map editor', 'M'], ['Touch', 'left stick move · right stick aim & hold light'],
 ];
 // Entering a region: the keeper's pen writes its name in the margin, underlines it, and marks its danger in flames.
@@ -3966,7 +4051,7 @@ function drawAreaNote(x, y) {
 function drawControls(x, y, fs = 15, lh = 24) {
   ctx.font = `${fs}px ${FONT}`;
   const touch = touchEl.classList.contains('on');   // show only the active scheme
-  const list = touch ? [['Move', 'left stick'], ['Aim & hold the beam', 'right stick'], ['Jump', 'Jump button'], ['Read / turn mirror', 'E button'], ['Flashstep (once found)', 'Step button'], ['Prism colour (once found)', 'Hue button'], ['Lightline (once found)', 'Line button'], ['Ember Shell (once found)', 'Shell button'], ['Pause', 'II button']]
+  const list = touch ? [['Move', 'left stick'], ['Aim & hold the beam', 'right stick'], ['Jump', 'Jump button'], ['Read / turn mirror', 'E button'], ['Flashstep (once found)', 'Step button'], ['Prism colour (once found)', 'Hue button'], ['Lightline (once found)', 'Line button'], ['Light Blade form (once found)', 'Blade button'], ['Ember Shell (once found)', 'Shell button'], ['Pause', 'II button']]
     : CONTROLS.filter(([a]) => a !== 'Touch');
   for (const [a, k] of list) { ctx.textAlign = 'right'; ctx.fillStyle = '#9fb6c0'; ctx.fillText(a, x - 10, y); ctx.textAlign = 'left'; ctx.fillStyle = '#e9dcb8'; ctx.fillText(k, x + 10, y); y += lh; }
 }
@@ -4169,7 +4254,7 @@ function drawUpgIcon(c, kind, x, y, k) {
   if (kind === 'power') return drawShard(c, x, y, k);
   if (kind === 'range' || kind === 'wide') return drawLensIcon(c, x, y, k, kind === 'wide');
   if (kind === 'prism') return drawPrismIcon(c, x, y, k);
-  if (kind === 'dash' || kind === 'updraft' || kind === 'line' || kind === 'ember') return drawAbilityIcon(c, x, y, k, kind);
+  if (kind === 'dash' || kind === 'blade' || kind === 'line' || kind === 'ember') return drawAbilityIcon(c, x, y, k, kind);
   return drawFlask(c, x, y, k);
 }
 function drawShard(c, x, y, k) {                 // a sliver of the great lens
@@ -4201,14 +4286,15 @@ function drawPrismIcon(c, x, y, k) {           // a glass triangle fanning light
   c.beginPath(); c.moveTo(0, -11); c.lineTo(9, 7); c.lineTo(-9, 7); c.closePath(); c.fill(); c.stroke();
   c.restore();
 }
-function drawAbilityIcon(c, x, y, k, kind) {     // a living flame: streaked for the dash, rising for the updraft
+function drawAbilityIcon(c, x, y, k, kind) {     // a living flame: streaked for the dash
   c.save(); c.translate(x, y); c.scale(k, k);
   const f = 1 + 0.12 * Math.sin(time * 9);
   c.globalCompositeOperation = 'lighter';
   const g = c.createRadialGradient(0, 0, 0, 0, 0, 16); g.addColorStop(0, 'rgba(255,200,110,.7)'); g.addColorStop(1, 'rgba(255,120,40,0)');
   c.fillStyle = g; c.beginPath(); c.arc(0, 0, 16, 0, 7); c.fill();
   c.fillStyle = '#ffb347';
-  if (kind === 'line') { c.strokeStyle = '#ffd890'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-10, 9); c.quadraticCurveTo(0, 4 * f, 9, -9); c.stroke(); c.beginPath(); c.arc(9, -9, 4, 0, 7); c.stroke(); }
+  if (kind === 'blade') { c.strokeStyle = '#fff2d0'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-9, 9); c.lineTo(9, -9); c.stroke(); c.strokeStyle = '#ffb347'; c.lineWidth = 1.2; c.beginPath(); c.arc(0, 0, 11 * f, -2.4, -0.2); c.stroke(); }
+  else if (kind === 'line') { c.strokeStyle = '#ffd890'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-10, 9); c.quadraticCurveTo(0, 4 * f, 9, -9); c.stroke(); c.beginPath(); c.arc(9, -9, 4, 0, 7); c.stroke(); }
   else if (kind === 'ember') { c.fillStyle = '#ff7a2a'; for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + time; c.globalAlpha = 0.6; c.beginPath(); c.ellipse(Math.cos(a) * 8, Math.sin(a) * 8, 2.5, 5 * f, a + Math.PI / 2, 0, 7); c.fill(); } }
   else if (kind === 'dash') { for (let i = 0; i < 3; i++) { c.globalAlpha = 0.35 + i * 0.25; c.beginPath(); c.ellipse(-8 + i * 5, 0, 5 * f, 3, 0, 0, 7); c.fill(); } }
   else { for (let i = 0; i < 3; i++) { c.globalAlpha = 0.35 + i * 0.25; c.beginPath(); c.ellipse(0, 8 - i * 5, 3, 5 * f, 0, 0, 7); c.fill(); } }
@@ -4339,7 +4425,7 @@ const ED_TILES = [
   { ch: 'G', label: 'Darkglass', key: '5', col: '#6a4cb0' }, { ch: 'D', label: 'Crystal door', key: '6', col: '#8a6a3c' },
   { ch: 'S', label: 'Quicksand', key: '7', col: '#8a6a40' }, { ch: 'I', label: 'Ice', key: '8', col: '#7fc4e0' },
   { ch: 'R', label: 'Red seal', key: '9', col: '#c0402c' }, { ch: 'B', label: 'Blue seal', key: '0', col: '#3a6ad0' },
-  { ch: 'F', label: 'Fire curtain', key: '', col: '#ff7a2a' },
+  { ch: 'F', label: 'Fire curtain', key: '', col: '#ff7a2a' }, { ch: 'K', label: 'Briars (blade)', key: '', col: '#7a5aa8' },
 ];
 const ED_OBJS = [
   { id: 'select', label: 'Select / move', key: 'V', col: '#e9dcb8' }, { id: 'erase', label: 'Erase object', key: 'X', col: '#d06a5a' },
@@ -4367,7 +4453,7 @@ const ED_FIELDS = {
             { k: 'swarm', l: 'Swarm count', type: 'num' },
             { k: 'hue', l: 'Colour shield', type: 'select', opts: [['', 'None'], ['red', 'Red'], ['blue', 'Blue']], get: o => o.hue || '' }],
   lore: [{ k: 'title', l: 'Title', type: 'text' }, { k: 'text', l: 'Text', type: 'area' }],
-  upgrades: [{ k: 'kind', l: 'Kind', type: 'select', opts: [['fuel', 'Oil (fuel)'], ['mask', 'Wick (health)'], ['power', 'Lens shard (beam power %)'], ['range', 'Long lens (reach px)'], ['wide', 'Wide lens (half-angle °)'], ['dash', 'Flashstep'], ['updraft', 'Updraft'], ['prism', 'Prism (colours)'], ['line', 'Lightline'], ['ember', 'Ember Shell']] },
+  upgrades: [{ k: 'kind', l: 'Kind', type: 'select', opts: [['fuel', 'Oil (fuel)'], ['mask', 'Wick (health)'], ['power', 'Lens shard (beam power %)'], ['range', 'Long lens (reach px)'], ['wide', 'Wide lens (half-angle °)'], ['dash', 'Flashstep'], ['blade', 'Light Blade'], ['prism', 'Prism (colours)'], ['line', 'Lightline'], ['ember', 'Ember Shell']] },
              { k: 'amt', l: 'Amount', type: 'num' }, { k: 'name', l: 'Name', type: 'text' }, { k: 'sealed', l: 'Sealed in darkglass', type: 'check' }],
   tanks: [{ k: 'kind', l: 'Kind', type: 'select', opts: [['lens', 'Lens bowl'], ['prism', 'Prism']] },
           { k: 'w', l: 'Width', type: 'num' }, { k: 'h', l: 'Height', type: 'num' },
@@ -4631,7 +4717,7 @@ function edIcon(b, sx, sy, ts) {
   else if (L === 'lamps') disc('#ffd27a', 'L');
   else if (L === 'pools') { ctx.fillStyle = '#8a5ad0'; ctx.beginPath(); ctx.ellipse(cx, sy + ts * 0.85, s * 0.6, s * 0.25, 0, 0, 7); ctx.fill(); }
   else if (L === 'lore') disc('#6fd6d0', 'i');
-  else if (L === 'upgrades') disc(o.kind === 'mask' ? '#a8dcff' : o.kind === 'dash' || o.kind === 'updraft' || o.kind === 'prism' || o.kind === 'line' || o.kind === 'ember' ? '#ff9a4a' : o.kind === 'fuel' || !o.kind ? '#f2b347' : '#e8f6ff', { mask: '♥', power: '◆', range: 'L', wide: 'W', dash: '»', updraft: '^', prism: '△' }[o.kind] || '+', o.sealed ? '#b48cff' : null);
+  else if (L === 'upgrades') disc(o.kind === 'mask' ? '#a8dcff' : o.kind === 'dash' || o.kind === 'blade' || o.kind === 'prism' || o.kind === 'line' || o.kind === 'ember' ? '#ff9a4a' : o.kind === 'fuel' || !o.kind ? '#f2b347' : '#e8f6ff', { mask: '♥', power: '◆', range: 'L', wide: 'W', dash: '»', blade: '/', line: '~', ember: '*', prism: '△' }[o.kind] || '+', o.sealed ? '#b48cff' : null);
   else if (L === 'enemies') disc({ murk: '#9a6ad8', shell: '#8b93a8', wing: '#7a7ae0', drip: '#5ab0c0', crawler: '#c9a86a', wisp: '#bfe8ff', bloat: '#4fb07a' }[o.t], (l => (o.size === 'big' ? l.toUpperCase() : l) + (o.swarm > 1 ? o.swarm : ''))({ murk: 'm', shell: 's', wing: 'w', drip: 'd', crawler: 'c', wisp: 'f', bloat: 'b' }[o.t]), o.elite ? '#ff7ac8' : null);
   else if (L === 'tanks') {
     ctx.fillStyle = 'rgba(80,190,210,.35)'; ctx.fillRect(sx, sy, ts * o.w, ts * o.h);
@@ -4653,7 +4739,7 @@ function drawEditor() {
   const x0 = Math.max(0, Math.floor(ed.cx / TILE)), y0 = Math.max(0, Math.floor(ed.cy / TILE));
   const x1 = Math.min(W - 1, Math.ceil((ed.cx + VW / z) / TILE)), y1 = Math.min(H - 1, Math.ceil((ed.cy + VH / z) / TILE));
   const SX = x => (x * TILE - ed.cx) * z, SY = y => (y * TILE - ed.cy) * z;
-  const col = { '#': '#2b4258', '.': '#0b1622', '~': '#1a7c84', '=': '#0b1622', 'G': '#4e3888', 'D': '#7a5a34', 'S': '#7a5c36', 'I': '#6fb0cc', 'R': '#a03a2a', 'B': '#2a4ea0', 'F': '#c05a1a' };
+  const col = { '#': '#2b4258', '.': '#0b1622', '~': '#1a7c84', '=': '#0b1622', 'G': '#4e3888', 'D': '#7a5a34', 'S': '#7a5c36', 'I': '#6fb0cc', 'R': '#a03a2a', 'B': '#2a4ea0', 'F': '#c05a1a', 'K': '#5a3a80' };
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const c = ed.grid[y][x]; ctx.fillStyle = col[c] || '#2b4258'; ctx.fillRect(SX(x), SY(y), ts + 0.6, ts + 0.6);
     if (c === '#' && y > 0 && ed.grid[y - 1][x] !== '#' && ed.grid[y - 1][x] !== 'D') { ctx.fillStyle = '#4f8f86'; ctx.fillRect(SX(x), SY(y), ts + 0.6, Math.max(1, ts * 0.12)); }
