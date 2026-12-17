@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.43.0';
+const VERSION = '0.43.1';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -678,10 +678,11 @@ function addRegions(g, m) {
                { name: 'Driftwood Shore', theme: 'shore', tier: 1, x0: 65, y0: 59, x1: 200, y1: 84 });
 }
 function areaAt(tx, ty) { for (const a of AREAS) if (tx >= a.x0 && tx <= a.x1 && ty >= a.y0 && ty <= a.y1) return a; return null; }
-let OFFICIAL = null, customActive = false;                       // captured once at start-up, before any custom map loads
+let OFFICIAL = null, customActive = false;                       // OFFICIAL is captured once at start-up; customActive: this session plays the editor map
 let AREAS = [];
 function customMap() { try { const m = JSON.parse(localStorage.getItem(MAP_KEY) || 'null'); return m && m.v === 1 && m.rev === MAP_REV && Array.isArray(m.rows) ? m : null; } catch (e) { return null; } }
-function currentMap() { return customMap() || OFFICIAL; }
+// The game always starts on the official map; a saved editor map is played only after leaving the editor (for that session).
+function currentMap() { return (customActive && customMap()) || OFFICIAL; }
 function loadMap(m) {
   grid = [];
   for (let y = 0; y < H; y++) { const row = (m.rows[y] || '').padEnd(W, '#').slice(0, W).split(''); grid.push(row.map(c => '#.~=GDSIRBF'.includes(c) ? c : c === 'w' ? '.' : '#')); }
@@ -4678,8 +4679,8 @@ const edSolid = c => c === '#' || c === 'G' || c === 'D' || c === 'I' || c === '
 function edSnapshot() { ed.map.rev = MAP_REV; ed.map.rows = ed.grid.map(r => r.join('')); return JSON.stringify(ed.map); }
 function edPush() { ed.undo.push(edSnapshot()); if (ed.undo.length > 80) ed.undo.shift(); ed.redo = []; ed.check = null; }
 function edRestore(json) { ed.map = JSON.parse(json); ed.grid = ed.map.rows.map(r => r.split('')); ed.sel = null; ed.check = null; edBuildOpts(); edAutosave(); }
-function edAutosave() { clearTimeout(ed.saveT); ed.saveT = setTimeout(() => { try { localStorage.setItem(MAP_KEY, edSnapshot()); customActive = true; } catch (e) { edSay('Could not save in this browser.', true); } }, 300); }
-function edSaveNow() { clearTimeout(ed.saveT); try { localStorage.setItem(MAP_KEY, edSnapshot()); customActive = true; } catch (e) {} }
+function edAutosave() { clearTimeout(ed.saveT); ed.saveT = setTimeout(() => { try { localStorage.setItem(MAP_KEY, edSnapshot()); } catch (e) { edSay('Could not save in this browser.', true); } }, 300); }
+function edSaveNow() { clearTimeout(ed.saveT); try { localStorage.setItem(MAP_KEY, edSnapshot()); } catch (e) {} }
 function edLoad(m) {
   const map = clone(m);
   for (const k of ['beacons', 'lamps', 'pools', 'enemies', 'lore', 'upgrades', 'tanks', 'mirrors']) map[k] = map[k] || [];
@@ -4690,14 +4691,14 @@ function edLoad(m) {
 }
 // ---------- open / close
 function enterEditor() {
-  if (!ed.map) edLoad(currentMap());
+  if (!ed.map) edLoad(customMap() || OFFICIAL);
   const fx = state === 'title' || !P ? ed.map.spawn.x * TILE : P.x, fy = state === 'title' || !P ? ed.map.spawn.gy * TILE : P.y;
   ed.cx = fx - VW / 2 / ed.zoom; ed.cy = fy - VH / 2 / ed.zoom;
   state = 'edit'; edEl.hidden = false; canvas.style.cursor = 'crosshair'; edBuildOpts();
   edSay(customMap() ? 'Editing your map.' : 'Editing a copy of the official map.');
 }
 function exitEditor(atCursor) {
-  edSaveNow(); edEl.hidden = true; canvas.style.cursor = '';
+  edSaveNow(); edEl.hidden = true; canvas.style.cursor = ''; customActive = !!customMap();
   newGame(); state = 'play'; fade = 1; clearPressed();
   if (atCursor && ed.hover) {
     const { x, y } = ed.hover; let gy = y; while (gy < H - 1 && !isSolid(x, gy)) gy++;
@@ -4841,7 +4842,7 @@ document.getElementById('edImport').onclick = () => document.getElementById('edF
 document.getElementById('edFile').onchange = e => {
   const file = e.target.files[0]; if (!file) return;
   file.text().then(t => { const m = JSON.parse(t); if (!m || m.v !== 1 || !Array.isArray(m.rows)) throw new Error('bad'); const stale = m.rev !== MAP_REV; edPush(); edLoad(m); edBuildOpts(); edAutosave();
-      edSay(stale ? 'Imported ' + file.name + '. It was made for an older world and now replaces the official map here. Official goes back.' : 'Imported ' + file.name + '.', stale); })
+      edSay(stale ? 'Imported ' + file.name + '. It was made for an older world; check it before you play it. Official goes back.' : 'Imported ' + file.name + '.', stale); })
     .catch(() => edSay('That file is not a Lumen map.', true));
   e.target.value = '';
 };
@@ -4985,7 +4986,6 @@ OFFICIAL = officialMap();
 try { const raw = localStorage.getItem(MAP_KEY);                 // an editor map from an older official map: set it aside
   if (raw && !customMap()) { localStorage.setItem(MAP_OLD_KEY, raw); localStorage.removeItem(MAP_KEY); }
 } catch (e) {}
-customActive = !!customMap();
 window.__lumen = { chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame };
 })();
 </script>
