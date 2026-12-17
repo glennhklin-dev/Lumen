@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.40.1';
+const VERSION = '0.41.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -410,7 +410,10 @@ function buildOfficialGrid() {
    Maps as data. The official map is built above; a map made in the editor (M) is saved in
    this browser and played instead. Format: rows of tile characters + entity lists.
    ===================================================================== */
-const MAP_KEY = 'lumen.map.v1';
+const MAP_KEY = 'lumen.map.v1', MAP_OLD_KEY = 'lumen.map.old';
+// Bump MAP_REV whenever the official map changes: a custom map saved against an older one is set aside
+// (kept under MAP_OLD_KEY) instead of silently replacing the new official map.
+const MAP_REV = 2;
 const clone = o => JSON.parse(JSON.stringify(o));
 function officialMap() {
   const old = buildOfficialGrid(), g = Array.from({ length: IH }, () => new Array(IW).fill('#'));
@@ -677,7 +680,7 @@ function addRegions(g, m) {
 function areaAt(tx, ty) { for (const a of AREAS) if (tx >= a.x0 && tx <= a.x1 && ty >= a.y0 && ty <= a.y1) return a; return null; }
 let OFFICIAL = null, customActive = false;                       // captured once at start-up, before any custom map loads
 let AREAS = [];
-function customMap() { try { const m = JSON.parse(localStorage.getItem(MAP_KEY) || 'null'); return m && m.v === 1 && Array.isArray(m.rows) ? m : null; } catch (e) { return null; } }
+function customMap() { try { const m = JSON.parse(localStorage.getItem(MAP_KEY) || 'null'); return m && m.v === 1 && m.rev === MAP_REV && Array.isArray(m.rows) ? m : null; } catch (e) { return null; } }
 function currentMap() { return customMap() || OFFICIAL; }
 function loadMap(m) {
   grid = [];
@@ -959,6 +962,9 @@ let pools = [], seenPool = false;
    Placed enemies (level design) never despawn; they only count toward the cap when near. */
 const pDist = e => Math.hypot(e.x + e.w / 2 - (P.x + P.w / 2), e.y + e.h / 2 - (P.y + P.h / 2));
 const onScreen = e => e.x + e.w > cam.x - 40 && e.x < cam.x + VW + 40 && e.y + e.h > cam.y - 40 && e.y < cam.y + VH + 40;
+// Only what is near the view gets drawn: the world is big and most of it is far away.
+const inView = (x, y, r = 80) => x + r > cam.x && x - r < cam.x + VW && y + r > cam.y && y - r < cam.y + VH;
+const eView = e => e.boss || inView(e.x + e.w / 2, e.y + e.h / 2, 120 + Math.max(e.w, e.h));
 function nearbyMobs() {
   return enemies.filter(e => !e.dead && (e.spawned || pDist(e) < T.threatDist)).length
     + pools.filter(pl => pl.tele > 0).length;
@@ -3289,8 +3295,9 @@ function sizedDraw(e, fn) {             // draw at the enemy's size, scaled abou
 }
 // Smoothed facing for drawing: creatures swivel round rather than flipping in a frame.
 function turnTick(e) {
-  const dt = Math.min(0.05, time - (e._ft ?? time)); e._ft = time;
-  const tgt = (e.dir || 1) < 0 ? -1 : 1; e.fv = approach(e.fv ?? tgt, tgt, T.turnTime > 0 ? dt * 1.6 / T.turnTime : 9);
+  const gap = time - (e._ft ?? time), dt = Math.min(0.05, gap); e._ft = time;
+  const tgt = (e.dir || 1) < 0 ? -1 : 1;
+  if (gap > 0.25) { e.fv = tgt; return; }                     // back in view after a while: no stale half-turn e.fv = approach(e.fv ?? tgt, tgt, T.turnTime > 0 ? dt * 1.6 / T.turnTime : 9);
 }
 const turnK = e => { const fv = e.fv ?? (e.dir || 1); return fv < 0 ? -1 : 1; };            // creatures flip whole, never squeezed thin
 function turnDraw(e, fn) {
@@ -3716,7 +3723,7 @@ function drawEnemyGlow(e) {
 function drawProps() {
   // Hidden walkways (driftwood planks shown only in light)
   for (const h of hidden) {
-    if (h.a <= 0.01) continue;
+    if (h.a <= 0.01 || !inView(h.x * TILE, h.y * TILE)) continue;
     const px = h.x * TILE, py = h.y * TILE;
     ctx.globalAlpha = h.a;
     ctx.fillStyle = '#6b5434'; ctx.fillRect(px + 1, py + 2, TILE - 2, 9);
@@ -3755,7 +3762,7 @@ function drawProps() {
   }
   // Upgrades
   for (const u of upgs) {
-    if (upgrades.got.has(u.i) || (u.boss && !u.free)) continue;
+    if (upgrades.got.has(u.i) || (u.boss && !u.free) || !inView(u.px, u.py)) continue;
     drawUpgIcon(ctx, u.kind, u.px, u.py + Math.sin(time * 2.2) * 3, 1);
   }
   drawBossGates(); drawDormantBosses();
@@ -3763,6 +3770,7 @@ function drawProps() {
   // Lore stones
   for (const l of LORE) {
     const px = (l.x + 0.5) * TILE, py = l.gy * TILE;
+    if (!inView(px, py)) continue;
     ctx.fillStyle = '#1d3346'; ctx.beginPath(); ctx.moveTo(px - 10, py); ctx.lineTo(px - 9, py - 26); ctx.quadraticCurveTo(px, py - 34, px + 9, py - 26); ctx.lineTo(px + 10, py); ctx.fill();
     ctx.strokeStyle = `rgba(111,214,208,${0.55 + 0.3 * Math.sin(time * 2 + l.x)})`; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(px, py - 18, 4, 0, 7); ctx.moveTo(px, py - 24); ctx.lineTo(px, py - 10); ctx.stroke();
@@ -3770,6 +3778,7 @@ function drawProps() {
   // Wick-lamps
   for (const l of lamps) {
     const px = (l.x + 0.5) * TILE, fy = lampFY(l);
+    if (!inView(px, fy, 160)) continue;
     ctx.fillStyle = '#2a2016'; ctx.fillRect(px - 2, fy + 8, 4, l.gy * TILE - fy - 8);
     ctx.fillStyle = '#3a2c1c'; ctx.fillRect(px - 6, l.gy * TILE - 4, 12, 4); ctx.fillRect(px - 7, fy + 8, 14, 3);
     ctx.strokeStyle = '#5a4630'; ctx.lineWidth = 1.5; ctx.strokeRect(px - 6, fy - 8, 12, 16);
@@ -3788,6 +3797,7 @@ function drawProps() {
   // Beacons
   for (const b of beacons) {
     const px = (b.x + 0.5) * TILE, py = b.gy * TILE;
+    if (!inView(px, py, 160)) continue;
     ctx.fillStyle = '#20364a'; ctx.fillRect(px - 7, py - 22, 14, 22);
     ctx.fillStyle = '#2b475e'; ctx.fillRect(px - 12, py - 26, 24, 5); ctx.fillRect(px - 9, py - 3, 18, 3);
     if (b.final) { ctx.strokeStyle = '#c9a85a'; ctx.lineWidth = 2; ctx.strokeRect(px - 12, py - 26, 24, 5); }
@@ -3810,6 +3820,7 @@ function drawProps() {
   // Mirrors
   for (const m of mirrors) {
     const px = (m.x + 0.5) * TILE, py = (m.y + 0.5) * TILE;
+    if (!inView(px, py)) continue;
     ctx.fillStyle = '#2b3f50'; ctx.beginPath(); ctx.arc(px, py, 5, 0, 7); ctx.fill();
     ctx.save(); ctx.translate(px, py); ctx.rotate(m.ang);
     ctx.fillStyle = '#4b3a20'; ctx.fillRect(-15, -3, 30, 6);
@@ -3880,9 +3891,9 @@ function render() {
     if (chunkCache.size === had) outer: for (let cy = Math.max(0, y0 - 1); cy <= Math.min(Math.ceil(H / CHUNK) - 1, y1 + 1); cy++) for (let cx = Math.max(0, x0 - 1); cx <= Math.min(Math.ceil(W / CHUNK) - 1, x1 + 1); cx++)
       if (!chunkCache.has(cy * 1000 + cx)) { getChunk(cx, cy); break outer; } }
   drawProps(); drawHooks(); drawGlobs();
-  for (const e of enemies) if (!e.dead && !e.boss && e.type !== 'wing' && e.type !== 'wisp' && e.type !== 'drip') groundShadow(e.x + e.w / 2, e.y + e.h, Math.max(14, e.w * 0.75));
+  for (const e of enemies) if (!e.dead && !e.boss && eView(e) && e.type !== 'wing' && e.type !== 'wisp' && e.type !== 'drip') groundShadow(e.x + e.w / 2, e.y + e.h, Math.max(14, e.w * 0.75));
   if (state !== 'dying') groundShadow(P.x + P.w / 2, P.y + P.h, 17);
-  for (const e of enemies) if (!e.dead) drawEnemy(e);
+  for (const e of enemies) if (!e.dead && eView(e)) drawEnemy(e);
   if (state !== 'dying') drawPlayer();
   drawTides();
   drawBeamCore();
@@ -3908,7 +3919,7 @@ function render() {
   // Murk pools swallow nearby light (only the beam cuts through them)
   dctx.globalCompositeOperation = 'source-over';
   for (const pl of pools) {
-    if (pl.dead) continue;
+    if (pl.dead || !inView(poolCx(pl), pl.gy * TILE, 90)) continue;
     const cx = poolCx(pl), cy = pl.gy * TILE - 16, g = dctx.createRadialGradient(cx, cy, 0, cx, cy, 75);
     g.addColorStop(0, 'rgba(3,2,10,.75)'); g.addColorStop(1, 'rgba(3,2,10,0)');
     dctx.fillStyle = g; dctx.fillRect(cx - 75, cy - 75, 150, 150);
@@ -3935,7 +3946,7 @@ function render() {
   if (state !== 'dying' && P._lx) glow(P._lx, P._ly, P.beamOn ? 50 : 60, `rgba(255,190,90,${P.burnout ? 0.1 : 0.22})`);
   drawRims(lights);
   drawWaylight(); drawLineFx(); drawBossGlow(); drawSlash();
-  for (const b of beacons) if (b.lit) glow((b.x + 0.5) * TILE, b.gy * TILE - 40, 60, `rgba(255,170,70,${0.18 * b.glow})`);
+  for (const b of beacons) if (b.lit && inView((b.x + 0.5) * TILE, b.gy * TILE, 100)) glow((b.x + 0.5) * TILE, b.gy * TILE - 40, 60, `rgba(255,170,70,${0.18 * b.glow})`);
   glow((CRY.x + 0.5) * TILE, (CRY.y + 0.5) * TILE, 50, `rgba(140,220,255,${0.03 + 0.42 * crystal.charge})`);
   if (beam.pts.length > 1) { ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,200,110,.14)'; ctx.lineWidth = 22; strokePts(ctx, beam.pts); }
   // Water surface shimmer so pits read in the dark
@@ -3946,7 +3957,7 @@ function render() {
   });
   for (const l of lamps) {
     const fx = (l.x + 0.5) * TILE;
-    if (l.glow > 0.01) {
+    if (l.glow > 0.01 && inView(fx, l.gy * TILE, T.lampRadius + 40)) {
       glow(fx, lampFY(l) + 2, 40, `rgba(255,170,70,${0.22 * l.glow})`);
       if (l.charges > 0) { ctx.save(); ctx.translate(fx, l.gy * TILE - 2); ctx.scale(1, 0.22); glow(0, 0, T.lampRadius, `rgba(255,180,90,${0.22 * l.glow})`); ctx.restore(); }
     }
@@ -3964,6 +3975,7 @@ function render() {
     if (lampLocked(l)) { const cap = a0 + Math.PI * 2 * (P.maxFuel - T.igniteCost) / need; ctx.strokeStyle = 'rgba(255,120,80,.9)'; ctx.beginPath(); ctx.moveTo(fx + Math.cos(cap) * 11, lampFY(l) + Math.sin(cap) * 11); ctx.lineTo(fx + Math.cos(cap) * 19, lampFY(l) + Math.sin(cap) * 19); ctx.stroke(); }
   }
   for (const m of embers) {
+    if (!inView(m.x, m.y, 20)) continue;
     const blink = m.life - m.t < 3 ? (Math.floor(m.t * 8) % 2 ? 0.3 : 1) : 1, x = m.x + 3, y = m.y + 3 + Math.sin(m.t * 5) * 1.5;
     glow(x, y, 14, `rgba(255,140,50,${0.5 * blink})`);
     ctx.fillStyle = `rgba(255,220,150,${blink})`; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 7); ctx.fill();
@@ -3973,7 +3985,7 @@ function render() {
   for (const q of particles) if (q.add) { ctx.globalAlpha = clamp(q.life / q.max, 0, 1) * (q.mote ? 0.55 + 0.45 * Math.sin(time * 9 + q.tw) : 1); ctx.fillStyle = q.color; ctx.beginPath(); ctx.arc(q.x, q.y, q.size, 0, 7); ctx.fill(); }
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
-  for (const e of enemies) if (!e.dead) drawEnemyEyes(e);
+  for (const e of enemies) if (!e.dead && eView(e)) drawEnemyEyes(e);
   drawPoolEyes();
   drawPrompts();
   ctx.restore();
@@ -4645,7 +4657,7 @@ const ed = { map: null, grid: null, tool: '#', zoom: 0.5, cx: 0, cy: 0, hover: n
 const edEl = document.getElementById('ed'), edMsg = document.getElementById('edMsg'), edOpts = document.getElementById('edOpts');
 const edSay = (t, warn) => { edMsg.textContent = t; edMsg.style.color = warn ? '#ff9a7a' : '#f2c46d'; };
 const edSolid = c => c === '#' || c === 'G' || c === 'D' || c === 'I' || c === 'S' || c === 'R' || c === 'B';
-function edSnapshot() { ed.map.rows = ed.grid.map(r => r.join('')); return JSON.stringify(ed.map); }
+function edSnapshot() { ed.map.rev = MAP_REV; ed.map.rows = ed.grid.map(r => r.join('')); return JSON.stringify(ed.map); }
 function edPush() { ed.undo.push(edSnapshot()); if (ed.undo.length > 80) ed.undo.shift(); ed.redo = []; ed.check = null; }
 function edRestore(json) { ed.map = JSON.parse(json); ed.grid = ed.map.rows.map(r => r.split('')); ed.sel = null; ed.check = null; edBuildOpts(); edAutosave(); }
 function edAutosave() { clearTimeout(ed.saveT); ed.saveT = setTimeout(() => { try { localStorage.setItem(MAP_KEY, edSnapshot()); customActive = true; } catch (e) { edSay('Could not save in this browser.', true); } }, 300); }
@@ -4950,6 +4962,9 @@ function drawEditor() {
   ctx.fillText(`${toolName}   ·   tile ${ed.hover ? ed.hover.x + ', ' + ed.hover.y : '-'}   ·   zoom ${Math.round(z * 100)}%   ·   M play   F play here`, VW - 12, VH - 9);
 }
 OFFICIAL = officialMap();
+try { const raw = localStorage.getItem(MAP_KEY);                 // an editor map from an older official map: set it aside
+  if (raw && !customMap()) { localStorage.setItem(MAP_OLD_KEY, raw); localStorage.removeItem(MAP_KEY); }
+} catch (e) {}
 customActive = !!customMap();
 window.__lumen = { globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame };
 })();
