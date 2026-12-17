@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.41.1';
+const VERSION = '0.41.2';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -2798,18 +2798,23 @@ const THEMES = {
            sky: ['#040a14', '#02060c', '#010205'], hills: ['#06101c', '#040b15'], tower: 0, bg: 'shard', ceil: 1 },
 };
 const themeAt = (tx, ty) => { const a = areaAt(tx, ty); return THEMES[(a && a.theme) || 'shore'] || THEMES.shore; };
-const CHUNK = 16, CHUNK_KEEP = 40;      // chunks are drawn on first sight and the least recently used are dropped
+const CHUNK = 16, CHUNK_KEEP = 32;      // chunks are drawn on first sight and the least recently used are dropped
 let chunkCache = new Map();
 // Chunk canvases are recycled, never left for the garbage collector: phone browsers cap total canvas memory
 // and free it lazily, and past the cap new canvases silently come out blank (whole chunks of rock went missing).
 const chunkPool = [];
 function dropChunk(key) { const ch = chunkCache.get(key); if (!ch) return; chunkCache.delete(key); if (chunkPool.length < 6) chunkPool.push(ch.c); else { ch.c.width = ch.c.height = 0; } }
-function takeChunkCv() { const c = chunkPool.pop(); if (!c) return mkCv(CS, CS); c.width = CS; c.height = CS; return c; }   // setting the size clears it and resets its drawing state
+function takeChunkCv() { const c = chunkPool.pop(); if (!c) return watchCv(mkCv(CK, CK)); c.width = CK; c.height = CK; return c; }   // setting the size clears it and resets its drawing state
+/* GPU memory pressure (seen on Chromebooks) can make the browser drop canvas contexts: the screen flashes black and every
+   cached chunk comes back blank, leaving only lit edges. When a context is lost, the chunk cache is flushed once it is restored. */
+let chunksStale = false;
+function watchCv(c) { c.addEventListener('contextlost', () => { chunksStale = true; }); c.addEventListener('contextrestored', () => { chunksStale = true; }); return c; }
+function flushChunks() { chunksStale = false; chunkCv = null; for (const k of [...chunkCache.keys()]) dropChunk(k); vignetteCv = null; chartDirty = true; }
 function prerenderLevel() { for (const k of [...chunkCache.keys()]) dropChunk(k); }
 /* Depth: every chunk is built in layers on a canvas with a 1-tile margin (so shading and shadows run on across chunk seams):
    a back wall behind enclosed caves, the rock cast as a soft shadow onto it, then the rock itself — rounded at its outer corners,
    bevelled at its faces, studded with stones and darkened smoothly towards its core (a per-tile mask scaled up with smoothing). */
-const CM = 1, CN = CHUNK + 2 * CM, CS = CN * TILE;
+const CM = 1, CN = CHUNK + 2 * CM, CS = CN * TILE, CK = CHUNK * TILE;   // chunks are built with a margin (CS) and kept cropped (CK)
 const mkCv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 let chunkCv = null;
 const mixRGB = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -2957,7 +2962,7 @@ function getChunk(cx, cy) {
   smg.globalCompositeOperation = 'source-in'; smg.fillStyle = 'rgba(0,0,0,.8)'; smg.fillRect(0, 0, CS / 8, CS / 8);
   smg.globalCompositeOperation = 'destination-in'; smg.drawImage(chunkCv.wall, -0.75, -1.25, CS / 8, CS / 8);
   lg.globalCompositeOperation = 'source-over'; lg.drawImage(sm, 6, 10, CS, CS); lg.drawImage(R, 0, 0);
-  const c = L; chunkCv.L = takeChunkCv();
+  const c = takeChunkCv(); c.getContext('2d').drawImage(L, -CM * TILE, -CM * TILE);   // keep only the chunk itself, not its margin: 1 MB a chunk, not 1.3
   ch = { c, X: cx * CHUNK * TILE, Y: cy * CHUNK * TILE };
   chunkCache.set(key, ch);
   if (chunkCache.size > CHUNK_KEEP) dropChunk(chunkCache.keys().next().value);
@@ -3886,7 +3891,7 @@ function render() {
   { const cs = CHUNK * TILE, x0 = Math.max(0, Math.floor((cam.x - 40) / cs)), x1 = Math.min(Math.ceil(W / CHUNK) - 1, Math.floor((cam.x + VW + 40) / cs));
     const y0 = Math.max(0, Math.floor((cam.y - 40) / cs)), y1 = Math.min(Math.ceil(H / CHUNK) - 1, Math.floor((cam.y + VH + 40) / cs));
     const had = chunkCache.size;
-    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) { const ch = getChunk(cx, cy), m = CM * TILE, s = CHUNK * TILE; ctx.drawImage(ch.c, m, m, s, s, ch.X, ch.Y, s, s); }
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) { const ch = getChunk(cx, cy); ctx.drawImage(ch.c, ch.X, ch.Y); }
     // build one chunk of the ring just outside the view per quiet frame, so walking never waits on a new one
     if (chunkCache.size === had) outer: for (let cy = Math.max(0, y0 - 1); cy <= Math.min(Math.ceil(H / CHUNK) - 1, y1 + 1); cy++) for (let cx = Math.max(0, x0 - 1); cx <= Math.min(Math.ceil(W / CHUNK) - 1, x1 + 1); cx++)
       if (!chunkCache.has(cy * 1000 + cx)) { getChunk(cx, cy); break outer; } }
@@ -4599,9 +4604,11 @@ function frame(now) {
   shake = Math.max(0, shake - dt * 45);
   const idle = state !== 'play' || !!logOpen || !!travel;      // menus and logs: hide the on-screen controls
   if (idle !== touchIdle) { touchIdle = idle; touchEl.classList.toggle('idle', idle); }
+  if (chunksStale) flushChunks();
   render();
   requestAnimationFrame(frame);
 }
+watchCv(canvas);
 requestAnimationFrame(frame);
 
 // Small hook for automated testing / debugging in the console.
@@ -4967,7 +4974,7 @@ try { const raw = localStorage.getItem(MAP_KEY);                 // an editor ma
   if (raw && !customMap()) { localStorage.setItem(MAP_OLD_KEY, raw); localStorage.removeItem(MAP_KEY); }
 } catch (e) {}
 customActive = !!customMap();
-window.__lumen = { globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame };
+window.__lumen = { chunks: () => chunkCache.size, flushChunks, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame };
 })();
 </script>
 </body>
