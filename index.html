@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.37.0';
+const VERSION = '0.37.1';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -437,8 +437,8 @@ function shiftMap(m, dx, dy) {
   for (const a of m.areas) { a.x0 += dx; a.x1 += dx; a.y0 += dy; a.y1 += dy; }
 }
 /* The outer ring, in world coordinates: five hand-built regions wrapped around the old world.
-   Progression: Flashstep (Hollows) opens the Grove → the Prism (Grove) melts colour seals → the Light Blade (Spires)
-   climbs into the Vents; the tide decides when the Abyss and the Vault's depths and heights can be reached. */
+   Progression: Flashstep (Hollows) opens the Grove and the Spires (the Light Blade) → the Prism (Grove) melts colour seals,
+   opening the Vents; the tide decides when the Abyss and the Vault's depths and heights can be reached. */
 function addOuterRegions(g, m) {
   const R = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (y > 0 && y < H - 1 && x > 0 && x < W - 1) g[y][x] = c; };
   let seed = 90210; const rng = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -2212,8 +2212,9 @@ const BOSS_AI = {
     const fast = b.phase === 2 ? 0.7 : 1;
     if (e.state === 'dive') {
       e.x += e.vx * dt; e.y += e.vy * dt;
-      if (e.y + e.h >= A.y1 - 4 || e.x < A.x0 || e.x + e.w > A.x1 || e.st <= 0) {
-        e.y = Math.min(e.y, A.y1 - e.h); e.x = clamp(e.x, A.x0, A.x1 - e.w);
+      const land = A.y1 - 38 - e.h / 2;                  // it comes to rest on the tips of its crown, not its belly
+      if (e.y >= land - 4 || e.x < A.x0 || e.x + e.w > A.x1 || e.st <= 0) {
+        e.y = Math.min(e.y, land); e.x = clamp(e.x, A.x0, A.x1 - e.w); e.vx = e.vy = 0;                  // the dive's speed dies with the impact
         e.state = 'rest'; e.st = 1.9; e.vuln = 2.2; addShake(7); burst(ecx, e.y + e.h, 26, { color: '#dff6ff', add: true, smin: 60, smax: 260, ang: -Math.PI / 2, spread: 1.3 });
         fan(ecx, e.y + e.h - 8, b.phase === 2 ? 8 : 6, 0.5, 170, 'shard');
       }
@@ -2224,7 +2225,7 @@ const BOSS_AI = {
     // drift near the roof, following you
     const tx = clamp(pcx, A.x0 + 60, A.x1 - 60), ty = clamp(pcy - 165, A.y0 + 50, A.y1 - 150) + Math.sin(e.t * 1.3) * 26;
     e.vx = approach(e.vx, clamp((tx - ecx) * 1.6, -150, 150), 300 * dt); e.vy = approach(e.vy, clamp((ty - ecy) * 1.6, -120, 120), 300 * dt);
-    e.x += e.vx * dt; e.y += e.vy * dt; e.state = 'drift';
+    e.x = clamp(e.x + e.vx * dt, A.x0, A.x1 - e.w); e.y = clamp(e.y + e.vy * dt, A.y0, A.y1 - 38 - e.h / 2); e.state = 'drift';
     if (b.cd > 0) return;
     const r = Math.random();
     if (r < 0.38) { e.state = 'tele'; e.st = 0.6; b.cd = 3 * fast; }
@@ -2377,6 +2378,7 @@ function drawBoss(e) {
   const cx = e.x + e.w / 2, cy = e.y + e.h / 2, hit = e.flash > 0;
   ctx.save(); ctx.translate(cx, cy);
   if (e.kind === 'warden') {
+    if (boss && boss.def) { const fl = arenaPx(boss.def).y1 - (e.y + e.h / 2); ctx.beginPath(); ctx.rect(-400, -400, 800, 400 + fl); ctx.clip(); }   // the floor is solid: shard tips sink into the ice, never below it
     const rest = e.state === 'rest', tele = e.state === 'tele', spin = e.t * (tele ? 3 : 0.8), open = rest ? 14 : 0;
     for (let i = 0; i < 7; i++) {                       // the crown of ice shards
       const a = spin + i / 7 * Math.PI * 2, r = 20 + open;
