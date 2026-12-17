@@ -24,7 +24,7 @@ const { chromium } = require('playwright');
   const reach = (ab, tide, seeds) => {
     const water = (x, y) => { for (const t of D.tides) if (x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1) return y >= (tide === 'high' ? t.high : t.low); return false; };
     const tc = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? '#' : g[y][x];
-    const solid = (x, y) => { const c = tc(x, y); return c === '#' || c === 'I' || c === 'G' || c === 'w' || ((c === 'R' || c === 'B') && !ab.prism) || (c === 'K' && !ab.blade); };
+    const solid = (x, y) => { const c = tc(x, y); return c === '#' || c === 'I' || c === 'G' || c === 'w' || ((c === 'R' || c === 'B') && !ab.prism); };
     const open = (x, y) => !solid(x, y) && tc(x, y) !== '~' && tc(x, y) !== 'S' && (tc(x, y) !== 'F' || ab.ember);
     const plat = (x, y) => solid(x, y) || tc(x, y) === '=' || tc(x, y) === 'S';
     const wet = (x, y) => open(x, y) && water(x, y);
