@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.41.2';
+const VERSION = '0.42.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -2804,11 +2804,17 @@ let chunkCache = new Map();
 // and free it lazily, and past the cap new canvases silently come out blank (whole chunks of rock went missing).
 const chunkPool = [];
 function dropChunk(key) { const ch = chunkCache.get(key); if (!ch) return; chunkCache.delete(key); if (chunkPool.length < 6) chunkPool.push(ch.c); else { ch.c.width = ch.c.height = 0; } }
-function takeChunkCv() { const c = chunkPool.pop(); if (!c) return watchCv(mkCv(CK, CK)); c.width = CK; c.height = CK; return c; }   // setting the size clears it and resets its drawing state
+function takeChunkCv() { const n = CK * chunkQ(), c = chunkPool.pop(); if (!c) return watchCv(mkCv(n, n)); c.width = n; c.height = n; return c; }   // setting the size clears it and resets its drawing state
 /* GPU memory pressure (seen on Chromebooks) can make the browser drop canvas contexts: the screen flashes black and every
    cached chunk comes back blank, leaving only lit edges. When a context is lost, the chunk cache is flushed once it is restored. */
-let chunksStale = false;
-function watchCv(c) { c.addEventListener('contextlost', () => { chunksStale = true; }); c.addEventListener('contextrestored', () => { chunksStale = true; }); return c; }
+let chunksStale = false, gpuResets = 0;
+// Low-memory mode: switched on for good on this device after the first lost context. Chunks are stored at half resolution
+// (a quarter of the memory) and the screen renders at 1x instead of the device's pixel ratio.
+const LOWMEM_KEY = 'lumen.lowmem';
+let lowMem = (() => { try { return localStorage.getItem(LOWMEM_KEY) === '1'; } catch (e) { return false; } })();
+const chunkQ = () => lowMem ? 0.5 : 1;
+function setLowMem(on) { lowMem = on; try { on ? localStorage.setItem(LOWMEM_KEY, '1') : localStorage.removeItem(LOWMEM_KEY); } catch (e) {} chunksStale = true; resize(); }
+function watchCv(c) { c.addEventListener('contextlost', () => { chunksStale = true; gpuResets++; if (!lowMem) setLowMem(true); }); c.addEventListener('contextrestored', () => { chunksStale = true; }); return c; }
 function flushChunks() { chunksStale = false; chunkCv = null; for (const k of [...chunkCache.keys()]) dropChunk(k); vignetteCv = null; chartDirty = true; }
 function prerenderLevel() { for (const k of [...chunkCache.keys()]) dropChunk(k); }
 /* Depth: every chunk is built in layers on a canvas with a 1-tile margin (so shading and shadows run on across chunk seams):
@@ -2962,7 +2968,7 @@ function getChunk(cx, cy) {
   smg.globalCompositeOperation = 'source-in'; smg.fillStyle = 'rgba(0,0,0,.8)'; smg.fillRect(0, 0, CS / 8, CS / 8);
   smg.globalCompositeOperation = 'destination-in'; smg.drawImage(chunkCv.wall, -0.75, -1.25, CS / 8, CS / 8);
   lg.globalCompositeOperation = 'source-over'; lg.drawImage(sm, 6, 10, CS, CS); lg.drawImage(R, 0, 0);
-  const c = takeChunkCv(); c.getContext('2d').drawImage(L, -CM * TILE, -CM * TILE);   // keep only the chunk itself, not its margin: 1 MB a chunk, not 1.3
+  const c = takeChunkCv(), q = chunkQ(), cg = c.getContext('2d'); cg.imageSmoothingEnabled = true; cg.drawImage(L, CM * TILE, CM * TILE, CK, CK, 0, 0, CK * q, CK * q);   // keep only the chunk itself, not its margin: 1 MB a chunk, not 1.3
   ch = { c, X: cx * CHUNK * TILE, Y: cy * CHUNK * TILE };
   chunkCache.set(key, ch);
   if (chunkCache.size > CHUNK_KEEP) dropChunk(chunkCache.keys().next().value);
@@ -3891,7 +3897,7 @@ function render() {
   { const cs = CHUNK * TILE, x0 = Math.max(0, Math.floor((cam.x - 40) / cs)), x1 = Math.min(Math.ceil(W / CHUNK) - 1, Math.floor((cam.x + VW + 40) / cs));
     const y0 = Math.max(0, Math.floor((cam.y - 40) / cs)), y1 = Math.min(Math.ceil(H / CHUNK) - 1, Math.floor((cam.y + VH + 40) / cs));
     const had = chunkCache.size;
-    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) { const ch = getChunk(cx, cy); ctx.drawImage(ch.c, ch.X, ch.Y); }
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) { const ch = getChunk(cx, cy); ctx.drawImage(ch.c, ch.X, ch.Y, CK, CK); }
     // build one chunk of the ring just outside the view per quiet frame, so walking never waits on a new one
     if (chunkCache.size === had) outer: for (let cy = Math.max(0, y0 - 1); cy <= Math.min(Math.ceil(H / CHUNK) - 1, y1 + 1); cy++) for (let cx = Math.max(0, x0 - 1); cx <= Math.min(Math.ceil(W / CHUNK) - 1, x1 + 1); cx++)
       if (!chunkCache.has(cy * 1000 + cx)) { getChunk(cx, cy); break outer; } }
@@ -4221,7 +4227,7 @@ function drawLog() {
 const CONTROLS = [
   ['Move', '← →  /  A D'], ['Aim up / down', '↑ ↓  /  W S'], ['Jump (hold = higher)', 'Space / Z / K'],
   ['Lantern beam (hold)', 'X / J  (aim with ↑ ↓ ← →)'], ['Read / turn mirror', 'E / C'], ['Flashstep (once found)', 'Shift / L'], ['Prism colour (once found)', 'Q / U'], ['Lightline (once found)', 'F / I'], ['Light Blade form (once found)', 'V / Y'], ['Ember Shell (once found)', 'R / O'],
-  ['Pause', 'Esc / P'], ['Feel tuning panel', 'T'], ['Map editor', 'M'], ['Touch', 'left stick move · right stick aim & hold light'],
+  ['Pause', 'Esc / P'], ['Feel tuning panel', 'T'], ['Map editor', 'M'], ['Low-memory mode', 'G'], ['Touch', 'left stick move · right stick aim & hold light'],
 ];
 // Entering a region: the keeper's pen writes its name in the margin, underlines it, and marks its danger in flames.
 function drawAreaNote(x, y) {
@@ -4272,7 +4278,7 @@ function drawTitle() {
   ctx.fillStyle = 'rgba(159,182,192,.45)'; ctx.font = `13px ${FONT}`; ctx.fillText(customActive ? 'Playing your custom map  ·  M to edit' : 'Controls are on the pause screen', VW / 2, 514);
   drawVersion();
 }
-function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (customActive ? '  ·  custom map' : ''), VW - 14, VH - 14); }
+function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (customActive ? '  ·  custom map' : '') + (lowMem ? '  ·  low-memory mode' + (state === 'pause' ? ' (G: off)' : '') : '') + (gpuResets ? '  ·  resets ' + gpuResets : ''), VW - 14, VH - 14); }
 function drawTravel() {
   ctx.fillStyle = 'rgba(1,3,8,.55)'; ctx.fillRect(0, 0, VW, VH);
   const ts = travel.ts = Math.min(uiScale, 1);          // the two panels span the screen: never enlarge them past it
@@ -4584,7 +4590,7 @@ buildTune();
    ===================================================================== */
 let renderScale = 1, lightScale = 0.5, uiScale = 1;   // uiScale enlarges HUD and text on small screens   // light layers are soft gradients: half resolution looks the same at a quarter of the cost
 function resize() {
-  const s = Math.min(innerWidth / VW, innerHeight / VH), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const s = Math.min(innerWidth / VW, innerHeight / VH), dpr = lowMem ? 1 : Math.min(window.devicePixelRatio || 1, 2);
   renderScale = Math.max(0.5, s * dpr);
   canvas.width = Math.round(VW * renderScale); canvas.height = Math.round(VH * renderScale);
   canvas.style.width = Math.round(VW * s) + 'px'; canvas.style.height = Math.round(VH * s) + 'px';
@@ -4886,6 +4892,7 @@ const edKeys = {};
 addEventListener('keydown', e => {
   if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.code === 'KeyM' && !e.repeat && (state === 'title' || state === 'play' || state === 'pause')) { e.preventDefault(); enterEditor(); return; }
+  if (e.code === 'KeyG' && !e.repeat && state === 'pause') { e.preventDefault(); setLowMem(!lowMem); return; }   // low-memory mode on/off
   if (state !== 'edit') return;
   e.preventDefault(); edKeys[e.code] = true;
   if (e.repeat) return;
@@ -4974,7 +4981,7 @@ try { const raw = localStorage.getItem(MAP_KEY);                 // an editor ma
   if (raw && !customMap()) { localStorage.setItem(MAP_OLD_KEY, raw); localStorage.removeItem(MAP_KEY); }
 } catch (e) {}
 customActive = !!customMap();
-window.__lumen = { chunks: () => chunkCache.size, flushChunks, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame };
+window.__lumen = { chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame };
 })();
 </script>
 </body>
