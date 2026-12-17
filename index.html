@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.42.0';
+const VERSION = '0.43.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -2807,14 +2807,18 @@ function dropChunk(key) { const ch = chunkCache.get(key); if (!ch) return; chunk
 function takeChunkCv() { const n = CK * chunkQ(), c = chunkPool.pop(); if (!c) return watchCv(mkCv(n, n)); c.width = n; c.height = n; return c; }   // setting the size clears it and resets its drawing state
 /* GPU memory pressure (seen on Chromebooks) can make the browser drop canvas contexts: the screen flashes black and every
    cached chunk comes back blank, leaving only lit edges. When a context is lost, the chunk cache is flushed once it is restored. */
-let chunksStale = false, gpuResets = 0;
+let chunksStale = false, gpuResets = 0, buildResets = 0, buildingChunk = false, lastBuildAt = -1e9;
+// Chunks are built on CPU-backed canvases (willReadFrequently keeps a canvas off the GPU): thousands of small paths per chunk
+// were drawn on the GPU, and on some Chromebooks that crashed the graphics driver (a black flash) each time new terrain came
+// into view, worst in Kelp Deep's dense grass. Only the finished chunk goes to the GPU, as one image.
+const softCv = (w, h) => { const c = mkCv(w, h); c.getContext('2d', { willReadFrequently: true }); return c; };
 // Low-memory mode: switched on for good on this device after the first lost context. Chunks are stored at half resolution
 // (a quarter of the memory) and the screen renders at 1x instead of the device's pixel ratio.
 const LOWMEM_KEY = 'lumen.lowmem';
 let lowMem = (() => { try { return localStorage.getItem(LOWMEM_KEY) === '1'; } catch (e) { return false; } })();
 const chunkQ = () => lowMem ? 0.5 : 1;
 function setLowMem(on) { lowMem = on; try { on ? localStorage.setItem(LOWMEM_KEY, '1') : localStorage.removeItem(LOWMEM_KEY); } catch (e) {} chunksStale = true; resize(); }
-function watchCv(c) { c.addEventListener('contextlost', () => { chunksStale = true; gpuResets++; if (!lowMem) setLowMem(true); }); c.addEventListener('contextrestored', () => { chunksStale = true; }); return c; }
+function watchCv(c) { c.addEventListener('contextlost', () => { chunksStale = true; gpuResets++; if (buildingChunk || performance.now() - lastBuildAt < 250) buildResets++; if (!lowMem) setLowMem(true); }); c.addEventListener('contextrestored', () => { chunksStale = true; }); return c; }
 function flushChunks() { chunksStale = false; chunkCv = null; for (const k of [...chunkCache.keys()]) dropChunk(k); vignetteCv = null; chartDirty = true; }
 function prerenderLevel() { for (const k of [...chunkCache.keys()]) dropChunk(k); }
 /* Depth: every chunk is built in layers on a canvas with a 1-tile margin (so shading and shadows run on across chunk seams):
@@ -2829,7 +2833,8 @@ const themeWall = th => th._wall || (th._wall = mixRGB(hexRGB(th.fill[0]), hexRG
 function getChunk(cx, cy) {
   const key = cy * 1000 + cx; let ch = chunkCache.get(key);
   if (ch) { chunkCache.delete(key); chunkCache.set(key, ch); return ch; }
-  if (!chunkCv) chunkCv = { L: mkCv(CS, CS), R: mkCv(CS, CS), wall: mkCv(CN, CN), ao: mkCv(CN, CN) };
+  if (!chunkCv) chunkCv = { L: softCv(CS, CS), R: softCv(CS, CS), wall: softCv(CN, CN), ao: softCv(CN, CN) };
+  buildingChunk = true;
   const { L, R } = chunkCv, lg = L.getContext('2d'), g = R.getContext('2d');
   const X0 = cx * CHUNK - CM, Y0 = cy * CHUNK - CM;
   const rock = (x, y) => { if (y < 0 && x >= 0 && x < W) return false; const t = tileAt(x, y); return t === '#' || t === 'I'; };
@@ -2963,14 +2968,14 @@ function getChunk(cx, cy) {
   }
   // 3) the rock's shadow on the back wall (only where there is a wall to fall on), then the rock.
   //    Blur for free: the silhouette is shrunk 8× and stretched back with smoothing.
-  const sm = chunkCv.sm || (chunkCv.sm = mkCv(CS / 8, CS / 8)), smg = sm.getContext('2d');
+  const sm = chunkCv.sm || (chunkCv.sm = softCv(CS / 8, CS / 8)), smg = sm.getContext('2d');
   smg.globalCompositeOperation = 'source-over'; smg.clearRect(0, 0, CS / 8, CS / 8); smg.imageSmoothingEnabled = true; smg.drawImage(R, 0, 0, CS / 8, CS / 8);
   smg.globalCompositeOperation = 'source-in'; smg.fillStyle = 'rgba(0,0,0,.8)'; smg.fillRect(0, 0, CS / 8, CS / 8);
   smg.globalCompositeOperation = 'destination-in'; smg.drawImage(chunkCv.wall, -0.75, -1.25, CS / 8, CS / 8);
   lg.globalCompositeOperation = 'source-over'; lg.drawImage(sm, 6, 10, CS, CS); lg.drawImage(R, 0, 0);
   const c = takeChunkCv(), q = chunkQ(), cg = c.getContext('2d'); cg.imageSmoothingEnabled = true; cg.drawImage(L, CM * TILE, CM * TILE, CK, CK, 0, 0, CK * q, CK * q);   // keep only the chunk itself, not its margin: 1 MB a chunk, not 1.3
   ch = { c, X: cx * CHUNK * TILE, Y: cy * CHUNK * TILE };
-  chunkCache.set(key, ch);
+  chunkCache.set(key, ch); buildingChunk = false; lastBuildAt = performance.now();
   if (chunkCache.size > CHUNK_KEEP) dropChunk(chunkCache.keys().next().value);
   return ch;
 }
@@ -4278,7 +4283,7 @@ function drawTitle() {
   ctx.fillStyle = 'rgba(159,182,192,.45)'; ctx.font = `13px ${FONT}`; ctx.fillText(customActive ? 'Playing your custom map  ·  M to edit' : 'Controls are on the pause screen', VW / 2, 514);
   drawVersion();
 }
-function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (customActive ? '  ·  custom map' : '') + (lowMem ? '  ·  low-memory mode' + (state === 'pause' ? ' (G: off)' : '') : '') + (gpuResets ? '  ·  resets ' + gpuResets : ''), VW - 14, VH - 14); }
+function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (customActive ? '  ·  custom map' : '') + (lowMem ? '  ·  low-memory mode' + (state === 'pause' ? ' (G: off)' : '') : '') + (gpuResets ? '  ·  resets ' + gpuResets + ' (' + buildResets + ' near terrain builds)' : ''), VW - 14, VH - 14); }
 function drawTravel() {
   ctx.fillStyle = 'rgba(1,3,8,.55)'; ctx.fillRect(0, 0, VW, VH);
   const ts = travel.ts = Math.min(uiScale, 1);          // the two panels span the screen: never enlarge them past it
