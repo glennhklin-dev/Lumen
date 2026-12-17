@@ -23,12 +23,12 @@
   #touch.on{display:block}
   #touch.idle .tb,#touch.idle .stick{opacity:0 !important;pointer-events:none}
   #touch.idle .zone{pointer-events:none}
-  .tb{position:absolute;pointer-events:auto;width:60px;height:60px;border-radius:50%;box-sizing:border-box;
+  .tb{position:absolute;pointer-events:auto;width:52px;height:52px;border-radius:50%;box-sizing:border-box;
       background:rgba(242,196,109,.10);border:2px solid rgba(242,196,109,.45);color:#f2c46d;
-      font:600 15px Georgia,serif;opacity:.8;display:flex;align-items:center;justify-content:center;touch-action:none}
+      font:600 14px Georgia,serif;opacity:.7;display:flex;align-items:center;justify-content:center;touch-action:none}
   .tb.down{background:rgba(242,196,109,.35)}
-  .tb.big{width:76px;height:76px;font-size:17px}
-  .tb::before{content:'';position:absolute;inset:-10px;border-radius:50%}   /* a forgiving hit area beyond the ring */
+  .tb.big{width:68px;height:68px;font-size:16px}
+  .tb::before{content:'';position:absolute;inset:-6px;border-radius:28%}   /* a forgiving hit area beyond the ring */
   #tune{position:fixed;top:8px;right:8px;width:290px;max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;
         background:rgba(6,14,26,.94);border:1px solid #2c4a5c;border-radius:8px;color:#d9e6ea;font:12px/1.3 system-ui,sans-serif;padding:10px;z-index:5}
   #tune[hidden]{display:none}
@@ -74,14 +74,14 @@
   <div class="zone" id="aimZone"></div>
   <div class="stick" id="moveStick"><div class="knob"></div></div>
   <div class="stick" id="aimStick"><div class="knob"></div></div>
-  <div class="tb big" data-a="jump"  style="right:167px;bottom:34px">Jump</div>
-  <div class="tb" data-a="interact"  style="right:46px;bottom:171px">E</div>
-  <div class="tb" data-a="dash" id="tbDash" style="right:132px;bottom:137px;display:none">Step</div>
-  <div class="tb" data-a="hue" id="tbHue" style="right:268px;bottom:54px;display:none">Hue</div>
-  <div class="tb" data-a="line" id="tbLine" style="right:244px;bottom:145px;display:none">Line</div>
-  <div class="tb" data-a="form" id="tbForm" style="right:184px;bottom:218px;display:none">Blade</div>
-  <div class="tb" data-a="ember" id="tbEmber" style="right:99px;bottom:258px;display:none">Shell</div>
-  <div class="tb" data-a="pause"     style="right:10px;top:8px;width:48px;height:48px">II</div>
+  <div class="tb big" data-a="jump"  style="right:146px;bottom:22px">Jump</div>
+  <div class="tb" data-a="dash" id="tbDash" style="right:72px;bottom:132px;display:none">Step</div>
+  <div class="tb" data-a="interact"  style="right:12px;bottom:132px">E</div>
+  <div class="tb" data-a="hue" id="tbHue" style="right:72px;bottom:190px;display:none">Hue</div>
+  <div class="tb" data-a="line" id="tbLine" style="right:12px;bottom:190px;display:none">Line</div>
+  <div class="tb" data-a="ember" id="tbEmber" style="right:72px;bottom:248px;display:none">Shell</div>
+  <div class="tb" data-a="form" id="tbForm" style="right:12px;bottom:248px;display:none">Blade</div>
+  <div class="tb" data-a="pause"     style="right:132px;top:8px;width:44px;height:44px">II</div>
 </div>
 
 <div id="ed" hidden>
@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.35.1';
+const VERSION = '0.36.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -483,7 +483,7 @@ function addOuterRegions(g, m) {
   L([[205, 19, 211], [215, 19, 221], [225, 19, 231], [235, 19, 241], [244, 19, 247]]);   // a broken bridge between two spires
   R(170, 31, 196, 31, 'I'); R(258, 31, 286, 31, 'I');
   R(239, 28, 242, 73, '.');                                     // a drop into the Rime Hollows (one way back down)
-  R(322, 23, 332, 30, '#');                                     // the Vents' lip: eight tiles of sheer rock (a jump and a Flashstep)
+  R(322, 22, 332, 30, '#');                                     // the Vents' lip: nine tiles of sheer rock, a one-way drop back to the Spires (the way in is Prism's red doors)
   m.beacons.push({ x: 140, gy: 31 }); m.lamps.push({ x: 226, gy: 31 });
   m.lore.push({ x: 228, gy: 19, title: "Keeper's Log XV — Why the Sky Is Blue",
     text: "Sunlight is every colour at once. Air scatters the short blue waves far more than the long red ones, so the whole sky glows blue, while a low sun, seen through more air, is left red and gold.\nUp here the air is thin and the sky goes almost black. What flies this high has learned to do without much light." });
@@ -494,7 +494,6 @@ function addOuterRegions(g, m) {
 
   // ================= CINDER VENTS (E, tier 5) — five chambers stacked down the east edge, sealed in red
   R(333, 4, 396, 30, '.'); roof(333, 4, 396);                   // V1, the Flue (floor 31), over the lip
-  R(333, 4, 334, 30, 'K');                                      // a thicket of crystal briars: only the Light Blade cuts through
   L([[344, 27, 349], [372, 26, 378]]); R(384, 18, 396, 30, '#'); L([[380, 27, 382], [377, 24, 379], [380, 21, 382]]);
   R(336, 40, 396, 70, '.'); roof(336, 40, 396);                 // V2 (floor 71)
   R(364, 60, 372, 61, '#'); L([[341, 67, 345], [388, 66, 392]]);
@@ -682,7 +681,7 @@ function customMap() { try { const m = JSON.parse(localStorage.getItem(MAP_KEY) 
 function currentMap() { return customMap() || OFFICIAL; }
 function loadMap(m) {
   grid = [];
-  for (let y = 0; y < H; y++) { const row = (m.rows[y] || '').padEnd(W, '#').slice(0, W).split(''); grid.push(row.map(c => '#.~=GDSIRBFK'.includes(c) ? c : c === 'w' ? '.' : '#')); }
+  for (let y = 0; y < H; y++) { const row = (m.rows[y] || '').padEnd(W, '#').slice(0, W).split(''); grid.push(row.map(c => '#.~=GDSIRBF'.includes(c) ? c : c === 'w' ? '.' : '#')); }
   for (let x = 0; x < W; x++) { grid[0][x] = grid[H - 1][x] = '#'; }
   for (let y = 0; y < H; y++) { grid[y][0] = grid[y][W - 1] = '#'; }
   SPAWN = { x: m.spawn.x * TILE + 7, y: m.spawn.gy * TILE - 28 };
@@ -699,7 +698,7 @@ function loadMap(m) {
   }
 }
 const tileAt = (x, y) => (x < 0 || x >= W || y < 0 || y >= H) ? '#' : grid[y][x];
-const isSolid = (x, y) => { const c = tileAt(x, y); return c === '#' || c === 'D' || c === 'G' || c === 'w' || c === 'I' || c === 'R' || c === 'B' || c === 'X' || c === 'K'; };
+const isSolid = (x, y) => { const c = tileAt(x, y); return c === '#' || c === 'D' || c === 'G' || c === 'w' || c === 'I' || c === 'R' || c === 'B' || c === 'X'; };
 const blocksLight = (x, y) => { const c = tileAt(x, y); return c === '#' || c === 'D' || c === 'G' || c === 'I' || c === 'R' || c === 'B'; };
 /* Water glass: tanks bend the lantern's light. A prism tank turns it toward its base; a lens bowl
    gathers it to a focal point. Darkglass ('G') shrugs off diffuse light but shatters under a focus. */
@@ -791,7 +790,7 @@ const UPG_KINDS = {
   range:   { head: 'Lantern upgrade found', desc: 'A long-focus lens. Your beam reaches further.', stat: ['Beam reach', v => Math.round(v) + ' px'] },
   wide:    { head: 'Lantern upgrade found', desc: 'A wide-angle lens. Your beam spreads wider.', stat: ['Beam width', v => Math.round(v) + '°'] },
   dash:    { head: 'Ability found', desc: 'Step through your own light: blink to where you aim. Walls stop you; once per jump.', hint: 'Shift / L  ·  Step button  (aims with the beam)' },
-  blade:   { head: 'Ability found', desc: 'Press your light into a short blade. Switch forms, and the light button cuts an arc in front of you: quick, close, cheap in oil. It cuts briars and turns shots aside.', hint: 'V / Y  ·  Blade button  (switch beam ↔ blade)' },
+  blade:   { head: 'Ability found', desc: 'Press your light into a short blade. Switch forms, and the light button cuts an arc in front of you: quick, close, cheap in oil, and it turns shots aside. The beam keeps its reach; the blade trades it for speed. Fight the way you like.', hint: 'V / Y  ·  Blade button  (switch beam ↔ blade)' },
   line:    { head: 'Ability found', desc: 'Cast a thread of light to a light hook, a lit lamp or a lit beacon, and ride it there. Jump off, or cast again to chain.', hint: 'F / I  ·  Line button  (aim with ↑ ↓ ← →)' },
   ember:   { head: 'Ability found', desc: 'Wrap yourself in flame for a moment: nothing can hurt you, curtains of fire part, and whatever you touch burns. Costs oil.', hint: 'R / O  ·  Shell button' },
   prism:   { head: 'Ability found', desc: 'Split your light: red reaches far, blue burns wide. Colour seals and shielded foes answer to their own hue.', hint: 'Q / U  ·  Hue button  (white → red → blue)' },
@@ -1970,8 +1969,8 @@ function tickEnemies(dt) {
 
 /* =====================================================================
    Light Blade: the lantern's light pressed into a short edge. Toggle forms (V / Y, touch Blade); in blade form
-   the light button slashes an arc in front of you instead of pouring a beam. Close, fast, cheap in oil; it cuts
-   briars (K) and knocks shots aside, but it lights nothing at a distance and can't dissolve seals.
+   the light button slashes an arc in front of you instead of pouring a beam. A combat style, not a key:
+   close, fast and cheap in oil, it knocks shots aside, but it reaches no distance and can't dissolve seals.
    ===================================================================== */
 const bladeForm = () => upgrades.blade && upgrades.form === 'blade';
 function startSlash(p, aim) {
@@ -2000,16 +1999,7 @@ function tickSlash(p, dt) {
     if (!e.hue || e.hue === upgrades.hue) { freeze = Math.max(freeze, 0.05); addShake(3); burst(e.x + e.w / 2, e.y + e.h / 2, 12, { color: hueNow().col, add: true, ang, spread: 0.7, smin: 80, smax: 260, lmin: 0.15, lmax: 0.35 }); }
   }
   for (const g of globs) if (!g.dead && inArc(g.x, g.y, 6)) { g.dead = true; burst(g.x, g.y, 8, { color: '#fff0c8', add: true, smin: 40, smax: 160, lmin: 0.15, lmax: 0.3 }); }
-  // briars in reach of the edge are cut away
-  for (let ty = Math.floor((cy - R) / TILE); ty <= Math.floor((cy + R) / TILE); ty++) for (let tx = Math.floor((cx - R) / TILE); tx <= Math.floor((cx + R) / TILE); tx++)
-    if (tileAt(tx, ty) === 'K' && inArc((tx + 0.5) * TILE, (ty + 0.5) * TILE, 16)) cutBriar(tx, ty);
   if (S.t >= T.slashTime) p.slash = null;
-}
-function cutBriar(tx, ty) {
-  grid[ty][tx] = '.';
-  burst((tx + 0.5) * TILE, (ty + 0.5) * TILE, 14, { color: '#c8b0ff', add: true, smin: 40, smax: 200, lmin: 0.25, lmax: 0.6 });
-  burst((tx + 0.5) * TILE, (ty + 0.5) * TILE, 8, { color: '#2a1c3a', g: 400, smin: 40, smax: 160, lmin: 0.4, lmax: 0.8, zmin: 2, zmax: 4 });
-  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) chunkCache.delete(Math.floor((ty + dy) / CHUNK) * 1000 + Math.floor((tx + dx) / CHUNK));
 }
 function drawSlash() {                                  // glow pass: the arc of the cut and its fading trail
   const p = P, S = p.slash; if (!S || S.cur === undefined) return;
@@ -2025,22 +2015,6 @@ function drawSlash() {                                  // glow pass: the arc of
   glow(cx + Math.cos(S.cur) * R * 0.7, cy + Math.sin(S.cur) * R * 0.7, 26, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},.45)`);
   ctx.restore();
 }
-function drawBriars() {                                 // crystal briars: dark, crooked thorned stems with pale tips
-  forVisibleTiles((x, y) => {
-    if (tileAt(x, y) !== 'K') return;
-    const px = x * TILE, py = y * TILE, r = mulberry(x * 92821 + y * 31337);
-    ctx.strokeStyle = '#3a2a52'; ctx.lineWidth = 3.5;
-    for (let i = 0; i < 3; i++) {
-      let sx = px + 4 + r() * 24, sy = py + TILE + 2; ctx.beginPath(); ctx.moveTo(sx, sy);
-      for (let k = 0; k < 3; k++) { sx += (r() - 0.5) * 14; sy -= 10 + r() * 4; ctx.lineTo(sx, sy); }
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(200,170,255,.35)'; ctx.lineWidth = 1; ctx.stroke(); ctx.strokeStyle = '#3a2a52'; ctx.lineWidth = 3.5;
-    }
-    ctx.fillStyle = '#d8c8ff';
-    for (let i = 0; i < 7; i++) { const tx = px + r() * TILE, ty = py + r() * TILE, a = r() * 6.28; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + Math.cos(a) * 6, ty + Math.sin(a) * 6); ctx.lineTo(tx + Math.cos(a + 0.5) * 2, ty + Math.sin(a + 0.5) * 2); ctx.fill(); }
-  });
-}
-
 /* =====================================================================
    Lightline: cast a thread of light to an anchor — a light hook, a lit wick-lamp or a lit beacon —
    and ride it there; you hang a moment at the end (jump off, or cast again to chain).
@@ -3160,23 +3134,41 @@ function drawPlayer() {
   // Turning is a quick swivel, not a snap: the body narrows to its edge and opens out the other way.
   const fv = p.fv ?? p.facing, tk = Math.max(0.2, Math.abs(fv)), f = fv < 0 ? -1 : 1;
   const fx = p.x + p.w / 2, fy = p.y + p.h;
-  const run = p.grounded ? Math.sin(p.anim * 16) * clamp(Math.abs(p.vx) / T.runSpeed, 0, 1) : 0;
-  ctx.save(); ctx.translate(fx, fy); ctx.scale(p.sx * tk, p.sy * (1 + 0.06 * (1 - tk)));
+  const spd = clamp(Math.abs(p.vx) / T.runSpeed, 0, 1), run = p.grounded ? Math.sin(p.anim * 16) * spd : 0;
+  // secondary motion: the hood's tail is a little spring that trails behind how you move
+  const sdt = Math.min(0.05, time - (p._st ?? time)); p._st = time;
+  const tgx = clamp(-p.vx / 45, -7, 7), tgy = clamp(-p.vy / 90, -6, 6);
+  p._tvx = ((p._tvx || 0) + (180 * (tgx - (p._tx || 0)) - 11 * (p._tvx || 0)) * sdt); p._tx = (p._tx || 0) + p._tvx * sdt;
+  p._tvy = ((p._tvy || 0) + (180 * (tgy - (p._ty || 0)) - 11 * (p._tvy || 0)) * sdt); p._ty = (p._ty || 0) + p._tvy * sdt;
+  const idle = p.grounded && Math.abs(p.vx) < 12, breathe = idle ? 1 + Math.sin(time * 2.3) * 0.022 : 1;
+  const lean = p.grounded ? clamp(p.vx / T.runSpeed, -1, 1) * 0.09 : clamp(p.vx / T.runSpeed, -1, 1) * 0.05;
+  ctx.save(); ctx.translate(fx, fy - Math.abs(run) * 1.3); ctx.rotate(lean); ctx.scale(p.sx * tk, p.sy * breathe * (1 + 0.06 * (1 - tk)));
   // cloak
   const sway = clamp(-p.vx / 60, -4, 4), lift = p.grounded ? 0 : clamp(p.vy / 160, -3, 3);
   { const cg = ctx.createLinearGradient(-f * 11, 0, f * 11, 0); cg.addColorStop(0, '#0e1b2e'); cg.addColorStop(0.55, '#1c3150'); cg.addColorStop(1, '#2e4d74'); ctx.fillStyle = cg; }
-  ctx.beginPath();
-  ctx.moveTo(-10 + sway, -1 + lift); ctx.quadraticCurveTo(0, 2 + run, 10 + sway, -1 - lift);
-  ctx.lineTo(7, -17); ctx.quadraticCurveTo(0, -20, -7, -17); ctx.closePath(); ctx.fill();
+  // a ragged hem: tips flutter with speed and flare up when falling, the back trails furthest
+  const amp = 0.5 + 1.6 * spd + (p.grounded ? 0 : 1), flare = p.grounded ? 0 : clamp(p.vy / 320, 0, 1) * 3.5;
+  const HEM = [[10, -1, 0], [6.5, -2.6, 0], [3, 1.6, 1], [-1, -1.3, 0], [-5, 2.2, 1], [-8.5, -0.6, 0], [-12.5, 1, 1]];
+  ctx.beginPath(); ctx.moveTo(f * 7, -17); ctx.quadraticCurveTo(f * 9.8, -9, f * 10 + sway, -1 - lift);
+  HEM.forEach(([hx0, hy0, tip], i) => {
+    if (!i) return; const back = i / (HEM.length - 1);
+    ctx.lineTo(f * hx0 + sway * (0.5 + back * 0.8), hy0 + (tip ? Math.sin(time * 9 + i * 1.9) * amp * (0.4 + back) - flare * back + (i === 2 ? run : 0) : -flare * back * 0.6) + lift * back);
+  });
+  ctx.quadraticCurveTo(-f * 10.5, -9, -f * 7, -17); ctx.quadraticCurveTo(0, -20.5, f * 7, -17); ctx.closePath(); ctx.fill();
   // feet
   ctx.fillStyle = '#0c1626';
-  ctx.fillRect(-5 + run * 3, -3, 4, 3); ctx.fillRect(2 - run * 3, -3, 4, 3);
+  ctx.beginPath(); ctx.ellipse(-3 + run * 3, -1.5, 2.4, 1.6, 0, 0, 7); ctx.ellipse(4 - run * 3, -1.5, 2.4, 1.6, 0, 0, 7); ctx.fill();
   // hood
   { const hg = ctx.createRadialGradient(f * 5, -25, 1, f * 1, -21, 11); hg.addColorStop(0, '#3d6390'); hg.addColorStop(0.6, '#22395a'); hg.addColorStop(1, '#132238'); ctx.fillStyle = hg; }
-  ctx.beginPath(); ctx.arc(f * 1, -21, 9, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(-f * 5, -28); ctx.quadraticCurveTo(-f * 13, -31, -f * 15 - sway, -24 - lift * 2); ctx.lineTo(-f * 6, -19); ctx.fill();
+  {                                                // a hand-cut hood: bulging brow, lopsided crown, a sprung tail
+    const tx = -15 + p._tx * f - sway * 0.3, ty = -25 + p._ty;
+    ctx.beginPath(); ctx.moveTo(f * 8.5, -15); ctx.quadraticCurveTo(f * 10.8, -22, f * 7.5, -27.6);
+    ctx.quadraticCurveTo(f * 3, -31.6, -f * 3, -29.6); ctx.quadraticCurveTo(-f * 9, -29.2, f * tx, ty);
+    ctx.quadraticCurveTo(-f * 10, -22.5 + p._ty * 0.4, -f * 7.5, -18); ctx.quadraticCurveTo(-f * 8.2, -13.5, -f * 4, -12.6);
+    ctx.quadraticCurveTo(f * 3, -11.6, f * 8.5, -15); ctx.closePath(); ctx.fill();
+  }
   // lantern-side rim light on hood and cloak
-  ctx.strokeStyle = 'rgba(255,200,130,.55)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(f * 1, -21, 8.6, f > 0 ? -1.2 : Math.PI - 0.6, f > 0 ? 0.6 : Math.PI + 1.2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,200,130,.55)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(f * 8.2, -15.5); ctx.quadraticCurveTo(f * 10.4, -22, f * 7.3, -27.3); ctx.quadraticCurveTo(f * 4.5, -30.2, f * 0.5, -30.4); ctx.stroke();
   ctx.strokeStyle = 'rgba(255,190,120,.35)'; ctx.beginPath(); ctx.moveTo(f * 7, -16); ctx.lineTo(f * 10, -2); ctx.stroke();
   // face + eyes
   ctx.fillStyle = '#060b14'; ctx.beginPath(); ctx.ellipse(f * 3.5, -20.5, 5, 5.5, 0, 0, Math.PI * 2); ctx.fill();
@@ -3439,7 +3431,8 @@ function drawCrawler(e, pass) {
   ctx.strokeStyle = dark; ctx.lineWidth = 1.6;
   for (let i = 0; i < 4; i++) { const lx = -9 + i * 5, k = Math.sin(e.t * 16 + i) * 1.5; ctx.beginPath(); ctx.moveTo(lx, -4); ctx.lineTo(lx - 2 + k, 0); ctx.stroke(); }
   ctx.fillStyle = dark; ctx.strokeStyle = rim; ctx.lineWidth = 1.2;
-  for (const [sx, r] of [[-9, 5], [-3, 6], [3, 6.5]]) { ctx.beginPath(); ctx.ellipse(sx, -6, r, r * 0.85, 0, Math.PI * 1.05, Math.PI * 1.95 + 0.2); ctx.lineTo(sx + r, -3); ctx.lineTo(sx - r, -3); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  const cr = mulberry(((e.seed || 1) * 6151) | 0);
+  for (const [sx, r] of [[-9, 4.4 + cr() * 1.2], [-3, 5.5 + cr() * 1.2], [3, 6 + cr() * 1.3]]) { ctx.beginPath(); ctx.ellipse(sx, -6, r, r * 0.85, 0, Math.PI * 1.05, Math.PI * 1.95 + 0.2); ctx.lineTo(sx + r, -3); ctx.lineTo(sx - r, -3); ctx.closePath(); ctx.fill(); ctx.stroke(); }
   if (el) { ctx.fillStyle = dark; for (const sx of [-9, -3, 3]) { ctx.beginPath(); ctx.moveTo(sx - 2, -11); ctx.lineTo(sx, -16); ctx.lineTo(sx + 2, -11); ctx.fill(); } }
   const open = e.state === 'lunge' || e.state === 'grab' ? 1 : 0.4;   // pincers
   ctx.strokeStyle = hit ? '#fff2d8' : '#d8b878'; ctx.lineWidth = 1.8;
@@ -3458,10 +3451,10 @@ function drawWisp(e, pass) {
   const n = el ? 8 : 6, R = el ? 11 : 9;
   ctx.fillStyle = e.flash > 0 ? 'rgba(230,245,255,.75)' : 'rgba(120,180,215,.45)'; ctx.strokeStyle = e.flash > 0 ? '#ffffff' : 'rgba(210,240,255,.8)'; ctx.lineWidth = 1.1;
   for (let i = 0; i < n; i++) {                   // a ring of ice spikes turning slowly
-    const a = spin + i / n * Math.PI * 2, L = R + (i % 2 ? 0 : 4) + (tele ? 2 : 0);
+    const rr = mulberry(((e.seed || 1) * 31 + i) * 7907 | 0), a = spin + i / n * Math.PI * 2 + (rr() - 0.5) * 0.3, L = R * (0.75 + rr() * 0.5) + (i % 2 ? 0 : 4) + (tele ? 2 : 0);
     ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.22) * 4, Math.sin(a - 0.22) * 4); ctx.lineTo(Math.cos(a) * L, Math.sin(a) * L); ctx.lineTo(Math.cos(a + 0.22) * 4, Math.sin(a + 0.22) * 4); ctx.closePath(); ctx.fill(); ctx.stroke();
   }
-  ctx.fillStyle = '#16324a'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#16324a'; lumpy(ctx, 0, 0, 5.4, 4.8, (e.seed || 1) + 11, 0.2, 6, 0); ctx.fill(); ctx.stroke();
   ctx.restore();
 }
 function drawBloat(e, pass) {
@@ -3479,10 +3472,19 @@ function drawBloat(e, pass) {
   ctx.save(); ctx.translate(cx, cy);
   ctx.strokeStyle = e.flash > 0 ? '#eafff4' : el ? 'rgba(200,120,90,.8)' : 'rgba(110,200,150,.7)'; ctx.lineWidth = 1.2;
   const n = el ? 14 : 10, sl = 2 + sw * 5;        // spines grow as it swells
-  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + 0.2; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9); ctx.lineTo(Math.cos(a) * (r + sl), Math.sin(a) * (r + sl)); ctx.stroke(); }
-  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, 0, r + wob, r - wob, 0, 0, 7); ctx.fill(); ctx.stroke();
+  const rs = mulberry(((e.seed || 1) * 104729) | 0);
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + 0.2 + (rs() - 0.5) * 0.35, L = sl * (0.55 + rs() * 0.9), bend = (rs() - 0.5) * 0.4; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9); ctx.lineTo(Math.cos(a + bend) * (r + L), Math.sin(a + bend) * (r + L)); ctx.stroke(); }
+  ctx.fillStyle = body; ctx.save(); ctx.scale(d, 1); lumpy(ctx, -r * 0.06, 0, r * 1.06 + wob, r - wob, (e.seed || 1) + 3, 0.1, 8, e.t); ctx.restore(); ctx.fill(); ctx.stroke();
   ctx.fillStyle = body; ctx.beginPath(); ctx.moveTo(-d * r, 0); ctx.lineTo(-d * (r + 6), -4 + Math.sin(e.t * 9) * 2); ctx.lineTo(-d * (r + 6), 4 + Math.sin(e.t * 9) * 2); ctx.closePath(); ctx.fill(); ctx.stroke();   // tail
   ctx.restore();
+}
+// An irregular closed outline: seeded bumps so no two creatures share a perfect circle; t makes it breathe.
+function lumpy(c, cx, cy, rx, ry, seed, amt, n = 9, t = 0) {
+  const r = mulberry((seed * 7919) | 0), pts = [];
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + r() * 0.4, k = 1 + (r() - 0.5) * 2 * amt + Math.sin(t * 2.3 + i * 1.7) * amt * 0.35; pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]); }
+  c.beginPath(); const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], m0 = mid(pts[n - 1], pts[0]); c.moveTo(m0[0], m0[1]);
+  for (let i = 0; i < n; i++) { const m = mid(pts[i], pts[(i + 1) % n]); c.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]); }
+  c.closePath();
 }
 function sizedDraw(e, fn) {             // draw at the enemy's size, scaled about where it stands (or its centre, for flyers)
   if (!e.sz || e.sz === 1) return fn(e);
@@ -3702,7 +3704,7 @@ function render() {
     // build one chunk of the ring just outside the view per quiet frame, so walking never waits on a new one
     if (chunkCache.size === had) outer: for (let cy = Math.max(0, y0 - 1); cy <= Math.min(Math.ceil(H / CHUNK) - 1, y1 + 1); cy++) for (let cx = Math.max(0, x0 - 1); cx <= Math.min(Math.ceil(W / CHUNK) - 1, x1 + 1); cx++)
       if (!chunkCache.has(cy * 1000 + cx)) { getChunk(cx, cy); break outer; } }
-  drawProps(); drawBriars(); drawHooks(); drawGlobs();
+  drawProps(); drawHooks(); drawGlobs();
   for (const e of enemies) if (!e.dead && !e.boss && e.type !== 'wing' && e.type !== 'wisp' && e.type !== 'drip') groundShadow(e.x + e.w / 2, e.y + e.h, Math.max(14, e.w * 0.75));
   if (state !== 'dying') groundShadow(P.x + P.w / 2, P.y + P.h, 17);
   for (const e of enemies) if (!e.dead) drawEnemy(e);
@@ -4427,7 +4429,7 @@ const ED_TILES = [
   { ch: 'G', label: 'Darkglass', key: '5', col: '#6a4cb0' }, { ch: 'D', label: 'Crystal door', key: '6', col: '#8a6a3c' },
   { ch: 'S', label: 'Quicksand', key: '7', col: '#8a6a40' }, { ch: 'I', label: 'Ice', key: '8', col: '#7fc4e0' },
   { ch: 'R', label: 'Red seal', key: '9', col: '#c0402c' }, { ch: 'B', label: 'Blue seal', key: '0', col: '#3a6ad0' },
-  { ch: 'F', label: 'Fire curtain', key: '', col: '#ff7a2a' }, { ch: 'K', label: 'Briars (blade)', key: '', col: '#7a5aa8' },
+  { ch: 'F', label: 'Fire curtain', key: '', col: '#ff7a2a' },
 ];
 const ED_OBJS = [
   { id: 'select', label: 'Select / move', key: 'V', col: '#e9dcb8' }, { id: 'erase', label: 'Erase object', key: 'X', col: '#d06a5a' },
@@ -4741,7 +4743,7 @@ function drawEditor() {
   const x0 = Math.max(0, Math.floor(ed.cx / TILE)), y0 = Math.max(0, Math.floor(ed.cy / TILE));
   const x1 = Math.min(W - 1, Math.ceil((ed.cx + VW / z) / TILE)), y1 = Math.min(H - 1, Math.ceil((ed.cy + VH / z) / TILE));
   const SX = x => (x * TILE - ed.cx) * z, SY = y => (y * TILE - ed.cy) * z;
-  const col = { '#': '#2b4258', '.': '#0b1622', '~': '#1a7c84', '=': '#0b1622', 'G': '#4e3888', 'D': '#7a5a34', 'S': '#7a5c36', 'I': '#6fb0cc', 'R': '#a03a2a', 'B': '#2a4ea0', 'F': '#c05a1a', 'K': '#5a3a80' };
+  const col = { '#': '#2b4258', '.': '#0b1622', '~': '#1a7c84', '=': '#0b1622', 'G': '#4e3888', 'D': '#7a5a34', 'S': '#7a5c36', 'I': '#6fb0cc', 'R': '#a03a2a', 'B': '#2a4ea0', 'F': '#c05a1a' };
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const c = ed.grid[y][x]; ctx.fillStyle = col[c] || '#2b4258'; ctx.fillRect(SX(x), SY(y), ts + 0.6, ts + 0.6);
     if (c === '#' && y > 0 && ed.grid[y - 1][x] !== '#' && ed.grid[y - 1][x] !== 'D') { ctx.fillStyle = '#4f8f86'; ctx.fillRect(SX(x), SY(y), ts + 0.6, Math.max(1, ts * 0.12)); }
