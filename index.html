@@ -208,7 +208,7 @@ const TDEF = [
   {k:'slashArc',     v:2.2,  min:0.6, max:3.4,  s:0.1,  l:'Light Blade arc (rad)'},
   {k:'bladeLen',     v:66,   min:30,  max:140,  s:2,    l:'Light Blade reach (px)'},
   {k:'bladeHit',     v:0.32, min:0.05,max:2,    s:0.01, l:'Light Blade hit (× 1 s of beam)'},
-  {k:'turnTime',     v:0.13, min:0,   max:0.5,  s:0.01, l:'Turnaround time (s)'},
+  {k:'turnTime',     v:0.18, min:0,   max:0.5,  s:0.01, l:'Turnaround time (s)'},
   {k:'lampPush',     v:200,  min:40,  max:800,  s:10,   l:'Lamp pushes foes out (px/s)'},
   {k:'lineRange',    v:360,  min:160, max:600,  s:10,   l:'Lightline reach'},
   {k:'lineSpeed',    v:900,  min:300, max:1600, s:20,   l:'Lightline speed'},
@@ -226,7 +226,7 @@ const TDEF = [
 ];
 const T = {};
 for (const d of TDEF) if (d.k) T[d.k] = d.v;
-const TKEY = 'lumen.tuning.v13';
+const TKEY = 'lumen.tuning.v14';
 try { const s = JSON.parse(localStorage.getItem(TKEY) || '{}'); for (const k in s) if (k in T) T[k] = +s[k]; } catch (e) {}
 const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } catch (e) {} };
 
@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.39.0';
+const VERSION = '0.40.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -3074,8 +3074,9 @@ function drawPlayer() {
   const p = P;
   if (p.hazard > 0 && p.hazard > 0.35 && p.hazard < 0.6) return;
   if (p.inv > 0 && p.hurtLock <= 0 && Math.floor(p.inv * 18) % 2 === 0) ctx.globalAlpha = 0.45;
-  // Turning is a quick swivel, not a snap: the body narrows to its edge and opens out the other way.
-  const fv = p.fv ?? p.facing, tk = Math.max(0.2, Math.abs(fv)), f = fv < 0 ? -1 : 1;
+  // Turning steps through drawn poses, never a squeezed sprite: side, three-quarter, facing you, three-quarter, side.
+  const fv = p.fv ?? p.facing, af = Math.abs(fv), f = fv < 0 ? -1 : 1;
+  const sv = af > 0.7 ? 1 : af > 0.25 ? 0.55 : 0, M = (side, front) => front + (side - front) * sv;   // sv: 1 side, 0.55 three-quarter, 0 front
   const fx = p.x + p.w / 2, fy = p.y + p.h;
   const spd = clamp(Math.abs(p.vx) / T.runSpeed, 0, 1), run = p.grounded ? Math.sin(p.anim * 16) * spd : 0;
   // secondary motion: the hood's tail is a little spring that trails behind how you move
@@ -3085,42 +3086,47 @@ function drawPlayer() {
   p._tvy = ((p._tvy || 0) + (180 * (tgy - (p._ty || 0)) - 11 * (p._tvy || 0)) * sdt); p._ty = (p._ty || 0) + p._tvy * sdt;
   const idle = p.grounded && Math.abs(p.vx) < 12, breathe = idle ? 1 + Math.sin(time * 2.3) * 0.022 : 1;
   const lean = p.grounded ? clamp(p.vx / T.runSpeed, -1, 1) * 0.09 : clamp(p.vx / T.runSpeed, -1, 1) * 0.05;
-  ctx.save(); ctx.translate(fx, fy - Math.abs(run) * 1.3); ctx.rotate(lean); ctx.scale(p.sx * tk, p.sy * breathe * (1 + 0.06 * (1 - tk)));
+  ctx.save(); ctx.translate(fx, fy - Math.abs(run) * 1.3); ctx.rotate(lean); ctx.scale(p.sx, p.sy * breathe);
   // cloak
   const sway = clamp(-p.vx / 60, -4, 4), lift = p.grounded ? 0 : clamp(p.vy / 160, -3, 3);
   { const cg = ctx.createLinearGradient(-f * 11, 0, f * 11, 0); cg.addColorStop(0, '#0e1b2e'); cg.addColorStop(0.55, '#1c3150'); cg.addColorStop(1, '#2e4d74'); ctx.fillStyle = cg; }
   // a ragged hem: tips flutter with speed and flare up when falling, the back trails furthest
   const amp = 0.5 + 1.6 * spd + (p.grounded ? 0 : 1), flare = p.grounded ? 0 : clamp(p.vy / 320, 0, 1) * 3.5;
-  const HEM = [[10, -1, 0], [6.5, -2.6, 0], [3, 1.6, 1], [-1, -1.3, 0], [-5, 2.2, 1], [-8.5, -0.6, 0], [-12.5, 1, 1]];
+  const HEM = [[10, -1, 0, 10, -1], [6.5, -2.6, 0, 6.8, 1.4], [3, 1.6, 1, 3.4, -1.4], [-1, -1.3, 0, 0, 2], [-5, 2.2, 1, -3.4, -1.4], [-8.5, -0.6, 0, -6.8, 1.4], [-12.5, 1, 1, -10, -1]];
   ctx.beginPath(); ctx.moveTo(f * 7, -17); ctx.quadraticCurveTo(f * 9.8, -9, f * 10 + sway, -1 - lift);
-  HEM.forEach(([hx0, hy0, tip], i) => {
-    if (!i) return; const back = i / (HEM.length - 1);
-    ctx.lineTo(f * hx0 + sway * (0.5 + back * 0.8), hy0 + (tip ? Math.sin(time * 9 + i * 1.9) * amp * (0.4 + back) - flare * back + (i === 2 ? run : 0) : -flare * back * 0.6) + lift * back);
+  HEM.forEach(([hx0, hy0, tip, fx0, fy0], i) => {
+    if (!i) return; const back = i / (HEM.length - 1) * sv;
+    ctx.lineTo(f * M(hx0, fx0) + sway * (0.5 + back * 0.8), M(hy0, fy0) + (tip ? Math.sin(time * 9 + i * 1.9) * amp * (0.4 + back) - flare * back + (i === 2 ? run : 0) : -flare * back * 0.6) + lift * back);
   });
-  ctx.quadraticCurveTo(-f * 10.5, -9, -f * 7, -17); ctx.quadraticCurveTo(0, -20.5, f * 7, -17); ctx.closePath(); ctx.fill();
+  ctx.quadraticCurveTo(-f * M(10.5, 9.8), -9, -f * 7, -17); ctx.quadraticCurveTo(0, -20.5, f * 7, -17); ctx.closePath(); ctx.fill();
   // feet
   ctx.fillStyle = '#0c1626';
   ctx.beginPath(); ctx.ellipse(-3 + run * 3, -1.5, 2.4, 1.6, 0, 0, 7); ctx.ellipse(4 - run * 3, -1.5, 2.4, 1.6, 0, 0, 7); ctx.fill();
   // hood
   { const hg = ctx.createRadialGradient(f * 5, -25, 1, f * 1, -21, 11); hg.addColorStop(0, '#3d6390'); hg.addColorStop(0.6, '#22395a'); hg.addColorStop(1, '#132238'); ctx.fillStyle = hg; }
   {                                                // a hand-cut hood: bulging brow, lopsided crown, a sprung tail
-    const tx = -15 + p._tx * f - sway * 0.3, ty = -25 + p._ty;
-    ctx.beginPath(); ctx.moveTo(f * 8.5, -15); ctx.quadraticCurveTo(f * 10.8, -22, f * 7.5, -27.6);
-    ctx.quadraticCurveTo(f * 3, -31.6, -f * 3, -29.6); ctx.quadraticCurveTo(-f * 9, -29.2, f * tx, ty);
-    ctx.quadraticCurveTo(-f * 10, -22.5 + p._ty * 0.4, -f * 7.5, -18); ctx.quadraticCurveTo(-f * 8.2, -13.5, -f * 4, -12.6);
-    ctx.quadraticCurveTo(f * 3, -11.6, f * 8.5, -15); ctx.closePath(); ctx.fill();
+    // side and front are separate drawings; the three-quarter pose sits between them. Facing you, the tail hides behind the peak.
+    const tx = M(-15 + p._tx * f - sway * 0.3, -8), ty = M(-25 + p._ty, -27.5);
+    const Q = (sx1, sy1, sx2, sy2, fx1, fy1, fx2, fy2) => ctx.quadraticCurveTo(f * M(sx1, fx1), M(sy1, fy1), f * M(sx2, fx2), M(sy2, fy2));
+    ctx.beginPath(); ctx.moveTo(f * M(8.5, 9), -15);
+    Q(10.8, -22, 7.5, -27.6, 11, -22, 7.5, -28);
+    Q(3, -31.6, -3, -29.6, 4, -33.5, 0, -34);                  // facing you, the hood rises to a soft peak
+    ctx.quadraticCurveTo(f * M(-9, -4), M(-29.2, -33.5), f * tx, ty);
+    Q(-10, -22.5 + p._ty * 0.4, -7.5, -18, -11, -22, -9, -15.5);
+    Q(-8.2, -13.5, -4, -12.6, -7.5, -12.5, -3, -12);
+    Q(3, -11.6, 8.5, -15, 3, -12, 9, -15); ctx.closePath(); ctx.fill();
   }
   // lantern-side rim light on hood and cloak
-  ctx.strokeStyle = 'rgba(255,200,130,.55)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(f * 8.2, -15.5); ctx.quadraticCurveTo(f * 10.4, -22, f * 7.3, -27.3); ctx.quadraticCurveTo(f * 4.5, -30.2, f * 0.5, -30.4); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,190,120,.35)'; ctx.beginPath(); ctx.moveTo(f * 7, -16); ctx.lineTo(f * 10, -2); ctx.stroke();
-  // face + eyes
-  ctx.fillStyle = '#060b14'; ctx.beginPath(); ctx.ellipse(f * 3.5, -20.5, 5, 5.5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#d8eef2'; const blink = (Math.sin(time * 0.9) > 0.985) ? 0.4 : 2.2;
-  ctx.fillRect(f * 2 - 1, -22, 1.8, blink); ctx.fillRect(f * 5.2 - 1, -22, 1.8, blink);
+  if (sv) { ctx.strokeStyle = `rgba(255,200,130,${0.55 * sv})`; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(f * M(8.2, 8.6), -15.5); ctx.quadraticCurveTo(f * M(10.4, 10.6), -22, f * M(7.3, 7.3), M(-27.3, -27.7)); ctx.quadraticCurveTo(f * M(4.5, 3.8), M(-30.2, -33), f * M(0.5, 0), M(-30.4, -33.6)); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,190,120,.35)'; ctx.beginPath(); ctx.moveTo(f * 7, -16); ctx.lineTo(f * 10, -2); ctx.stroke(); }
+  // face + eyes: in profile the face looks ahead; three-quarter, the far eye narrows; facing you, both eyes are whole
+  ctx.fillStyle = '#060b14'; ctx.beginPath(); ctx.ellipse(f * M(3.5, 0), -20.5, M(5, 5.8), 5.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#d8eef2'; const blink = (Math.sin(time * 0.9) > 0.985) ? 0.4 : 2.2, farW = sv === 0.55 ? 1.2 : 1.8;
+  const e1 = f * M(2.1, -1.9), e2 = f * M(5.3, 1.9); ctx.fillRect(e1 - farW / 2, -22, farW, blink); ctx.fillRect(e2 - 0.9, -22, 1.8, blink);
   ctx.restore();
   // lantern (outside scale so it swings independently)
   const la = Math.sin(p.anim * 6) * 0.15 * (p.grounded ? clamp(Math.abs(p.vx) / T.runSpeed, 0, 1) : 0.4) - clamp(p.vx / 900, -0.4, 0.4);
-  let hx = fx + fv * 11, hy = fy - 16 * p.sy;
+  let hx = fx + f * M(11, 2.5), hy = fy - 16 * p.sy;                         // facing you, the lantern is held out in front
   let lx = hx + Math.sin(la) * 8, ly = hy + Math.cos(la) * 8;
   if (p.beamOn && p.beamO) { hx = fx + Math.cos(p.beamAng) * 5; hy = fy - 16; lx = p.beamO.x; ly = p.beamO.y - 5; }
   ctx.strokeStyle = '#6b5a3a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(lx, ly); ctx.stroke();
@@ -3281,12 +3287,12 @@ function turnTick(e) {
   const dt = Math.min(0.05, time - (e._ft ?? time)); e._ft = time;
   const tgt = (e.dir || 1) < 0 ? -1 : 1; e.fv = approach(e.fv ?? tgt, tgt, T.turnTime > 0 ? dt * 1.6 / T.turnTime : 9);
 }
-const turnK = e => { const fv = e.fv ?? (e.dir || 1); return (fv < 0 ? -1 : 1) * Math.max(0.2, Math.abs(fv)); };
+const turnK = e => { const fv = e.fv ?? (e.dir || 1); return fv < 0 ? -1 : 1; };            // creatures flip whole, never squeezed thin
 function turnDraw(e, fn) {
   if (e.boss) return sizedDraw(e, fn);
-  const k = Math.abs(turnK(e)), d0 = e.dir, ax = e.x + e.w / 2, ay = e.y + e.h / 2;
-  e.dir = turnK(e) < 0 ? -1 : 1;
-  ctx.save(); ctx.translate(ax, ay); ctx.scale(k, 1 + 0.06 * (1 - k)); ctx.translate(-ax, -ay); sizedDraw(e, fn); ctx.restore();
+  const k = 1 - Math.abs(e.fv ?? 1), d0 = e.dir, ax = e.x + e.w / 2, ay = e.y + e.h;   // k peaks mid-turn: a squash-and-stretch pulse as it flips
+  e.dir = turnK(e);
+  ctx.save(); ctx.translate(ax, ay); ctx.scale(1 + 0.16 * k, 1 - 0.14 * k); ctx.translate(-ax, -ay); sizedDraw(e, fn); ctx.restore();
   e.dir = d0;
 }
 /* =====================================================================
@@ -4227,7 +4233,7 @@ function drawTitle() {
   time += 1 / 60;
   const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#0c2238'); g.addColorStop(1, '#03080f');
   ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
-  const lx = VW / 2, ly = 150;
+  const lx = VW / 2, ly = 200;
   const beamA = time * 0.6;
   ctx.globalCompositeOperation = 'lighter';
   for (const s of [1, -1]) {
@@ -4237,12 +4243,11 @@ function drawTitle() {
   glow(lx, ly, 120, 'rgba(255,190,90,.25)');
   ctx.globalCompositeOperation = 'source-over';
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#f2c46d'; ctx.font = `bold 84px ${FONT}`; ctx.fillText('LUMEN', VW / 2, 180);
-  ctx.fillStyle = '#9fb6c0'; ctx.font = `italic 20px ${FONT}`; ctx.fillText('The Sunken Coast · prototype', VW / 2, 214);
-  drawControls(VW / 2, 270);
+  ctx.fillStyle = '#f2c46d'; ctx.font = `bold 84px ${FONT}`; ctx.fillText('LUMEN', VW / 2, 230);   // just the name, the light and one prompt
+  ctx.fillStyle = '#9fb6c0'; ctx.font = `italic 20px ${FONT}`; ctx.fillText('The Sunken Coast', VW / 2, 264);
   const a = 0.55 + 0.45 * Math.sin(time * 3);
-  ctx.textAlign = 'center'; ctx.fillStyle = `rgba(242,196,109,${a})`; ctx.font = `18px ${FONT}`; ctx.fillText('Press Enter, Jump, or tap to begin', VW / 2, 488);
-  ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText(customActive ? 'Playing your custom map  ·  M to edit' : 'M  map editor', VW / 2, 514);
+  ctx.fillStyle = `rgba(242,196,109,${a})`; ctx.font = `18px ${FONT}`; ctx.fillText('Press Enter, Jump, or tap to begin', VW / 2, 380);
+  ctx.fillStyle = 'rgba(159,182,192,.45)'; ctx.font = `13px ${FONT}`; ctx.fillText(customActive ? 'Playing your custom map  ·  M to edit' : 'Controls are on the pause screen', VW / 2, 514);
   drawVersion();
 }
 function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION, VW - 14, VH - 14); }
