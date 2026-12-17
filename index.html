@@ -23,11 +23,12 @@
   #touch.on{display:block}
   #touch.idle .tb,#touch.idle .stick{opacity:0 !important;pointer-events:none}
   #touch.idle .zone{pointer-events:none}
-  .tb{position:absolute;pointer-events:auto;width:46px;height:46px;border-radius:50%;box-sizing:border-box;
+  .tb{position:absolute;pointer-events:auto;width:60px;height:60px;border-radius:50%;box-sizing:border-box;
       background:rgba(242,196,109,.10);border:2px solid rgba(242,196,109,.45);color:#f2c46d;
-      font:600 13px Georgia,serif;opacity:.75;display:flex;align-items:center;justify-content:center;touch-action:none}
+      font:600 15px Georgia,serif;opacity:.8;display:flex;align-items:center;justify-content:center;touch-action:none}
   .tb.down{background:rgba(242,196,109,.35)}
-  .tb.big{width:58px;height:58px;font-size:14px}
+  .tb.big{width:76px;height:76px;font-size:17px}
+  .tb::before{content:'';position:absolute;inset:-10px;border-radius:50%}   /* a forgiving hit area beyond the ring */
   #tune{position:fixed;top:8px;right:8px;width:290px;max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;
         background:rgba(6,14,26,.94);border:1px solid #2c4a5c;border-radius:8px;color:#d9e6ea;font:12px/1.3 system-ui,sans-serif;padding:10px;z-index:5}
   #tune[hidden]{display:none}
@@ -73,14 +74,14 @@
   <div class="zone" id="aimZone"></div>
   <div class="stick" id="moveStick"><div class="knob"></div></div>
   <div class="stick" id="aimStick"><div class="knob"></div></div>
-  <div class="tb big" data-a="jump"  style="right:150px;bottom:18px">Jump</div>
-  <div class="tb" data-a="interact"  style="right:160px;bottom:90px">E</div>
-  <div class="tb" data-a="dash" id="tbDash" style="right:224px;bottom:34px;display:none">Step</div>
-  <div class="tb" data-a="hue" id="tbHue" style="right:226px;bottom:100px;display:none">Hue</div>
-  <div class="tb" data-a="line" id="tbLine" style="right:292px;bottom:56px;display:none">Line</div>
- <div class="tb" data-a="form" id="tbForm" style="display:none">Blade</div>
-  <div class="tb" data-a="ember" id="tbEmber" style="right:288px;bottom:122px;display:none">Shell</div>
-  <div class="tb" data-a="pause"     style="right:12px;top:10px;width:36px;height:36px">II</div>
+  <div class="tb big" data-a="jump"  style="right:167px;bottom:34px">Jump</div>
+  <div class="tb" data-a="interact"  style="right:46px;bottom:171px">E</div>
+  <div class="tb" data-a="dash" id="tbDash" style="right:132px;bottom:137px;display:none">Step</div>
+  <div class="tb" data-a="hue" id="tbHue" style="right:268px;bottom:54px;display:none">Hue</div>
+  <div class="tb" data-a="line" id="tbLine" style="right:244px;bottom:145px;display:none">Line</div>
+  <div class="tb" data-a="form" id="tbForm" style="right:184px;bottom:218px;display:none">Blade</div>
+  <div class="tb" data-a="ember" id="tbEmber" style="right:99px;bottom:258px;display:none">Shell</div>
+  <div class="tb" data-a="pause"     style="right:10px;top:8px;width:48px;height:48px">II</div>
 </div>
 
 <div id="ed" hidden>
@@ -233,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.35.0';
+const VERSION = '0.35.1';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -796,7 +797,8 @@ const UPG_KINDS = {
   prism:   { head: 'Ability found', desc: 'Split your light: red reaches far, blue burns wide. Colour seals and shielded foes answer to their own hue.', hint: 'Q / U  ·  Hue button  (white → red → blue)' },
 };
 const upgStatNow = k => k === 'prism' ? 0 : k === 'mask' ? P.maxMasks : k === 'fuel' ? P.maxFuel : k === 'power' ? 100 * beamPower() : k === 'range' ? beamRangeNow() : k === 'wide' ? beamHalfNow() * 2 : 0;
-function syncAbilityUI() { for (const [id, k] of [['tbDash', 'dash'], ['tbHue', 'prism'], ['tbLine', 'line'], ['tbEmber', 'ember'], ['tbForm', 'blade']]) { const b = document.getElementById(id); if (b) b.style.display = upgrades[k] ? '' : 'none'; } }
+function syncAbilityUI() { for (const [id, k] of [['tbDash', 'dash'], ['tbHue', 'prism'], ['tbLine', 'line'], ['tbEmber', 'ember'], ['tbForm', 'blade']]) { const b = document.getElementById(id); if (b) b.style.display = upgrades[k] ? '' : 'none'; }
+  const f = document.getElementById('tbForm'); if (f) f.textContent = upgrades.form === 'blade' ? 'Beam' : 'Blade'; }
 
 /* =====================================================================
    World state
@@ -1446,7 +1448,7 @@ function tickPlayer(dt) {
   if (take('form') && upgrades.blade) {                         // switch forms: beam ↔ blade
     upgrades.form = upgrades.form === 'blade' ? 'beam' : 'blade'; p.beamOn = false; p.slash = null;
     burst(p.x + p.w / 2, p.y + p.h / 2, 12, { color: hueNow().col, add: true, smin: 40, smax: 160, lmin: 0.15, lmax: 0.35 });
-    toast(upgrades.form === 'blade' ? 'Light Blade.' : 'Beam.', 0.9);
+    toast(upgrades.form === 'blade' ? 'Light Blade.' : 'Beam.', 0.9); syncAbilityUI();
   }
   const lineNow = take('line'), emberNow = take('ember');
   if (p.dimT > 0) p.dimT -= dt;
