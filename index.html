@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.38.0';
+const VERSION = '0.39.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -2375,69 +2375,11 @@ const setTimeoutT = (t, f) => timers.push({ t, f });
 function tickTimers(dt) { for (const q of timers) { q.t -= dt; if (q.t <= 0) { q.done = true; if (boss) q.f(); } } timers = timers.filter(q => !q.done); }
 
 function drawBoss(e) {
-  const cx = e.x + e.w / 2, cy = e.y + e.h / 2, hit = e.flash > 0;
+  const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+  if (e.kind === 'eel') return BART.eel(e, cx, cy);
   ctx.save(); ctx.translate(cx, cy);
-  if (e.kind === 'warden') {
-    if (boss && boss.def) { const fl = arenaPx(boss.def).y1 - (e.y + e.h / 2); ctx.beginPath(); ctx.rect(-400, -400, 800, 400 + fl); ctx.clip(); }   // the floor is solid: shard tips sink into the ice, never below it
-    const rest = e.state === 'rest', tele = e.state === 'tele', spin = e.t * (tele ? 3 : 0.8), open = rest ? 14 : 0;
-    for (let i = 0; i < 7; i++) {                       // the crown of ice shards
-      const a = spin + i / 7 * Math.PI * 2, r = 20 + open;
-      ctx.save(); ctx.rotate(a); ctx.translate(r, 0);
-      ctx.fillStyle = hit ? '#ffffff' : tele ? '#e8fbff' : '#9fd4ee'; ctx.strokeStyle = 'rgba(220,245,255,.9)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(0, 7); ctx.lineTo(-8, 0); ctx.lineTo(0, -7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
-    }
-    ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rest ? 30 : 18); g.addColorStop(0, rest ? 'rgba(255,255,255,.95)' : 'rgba(200,240,255,.7)'); g.addColorStop(1, 'rgba(120,200,255,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rest ? 30 : 18, 0, 7); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#0c1a28'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.fill();
-    ctx.fillStyle = '#e8fbff'; ctx.fillRect(-5, -2, 3, 3); ctx.fillRect(2, -2, 3, 3);
-  } else if (e.kind === 'sac') {
-    ctx.strokeStyle = 'rgba(120,90,150,.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -e.h / 2); ctx.quadraticCurveTo(Math.sin(e.t) * 10, -e.h / 2 - 120, 0, -e.h / 2 - 260); ctx.stroke();
-    ctx.fillStyle = hit ? '#e8ffe0' : '#2a1c34'; ctx.strokeStyle = e.open ? '#c8ffb8' : '#6a5080'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(0, 0, e.w / 2, e.h / 2, 0, 0, 7); ctx.fill(); ctx.stroke();
-    if (e.open) { ctx.globalCompositeOperation = 'lighter'; const k = 0.7 + 0.3 * Math.sin(time * 8); ctx.fillStyle = `rgba(170,255,150,${0.6 * k})`; ctx.beginPath(); ctx.ellipse(0, 2, e.w * 0.3, e.h * 0.32, 0, 0, 7); ctx.fill(); }
-    else { ctx.strokeStyle = 'rgba(160,120,190,.6)'; ctx.lineWidth = 1; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(i * 6, -e.h / 2 + 3); ctx.lineTo(i * 4, e.h / 2 - 3); ctx.stroke(); } }
-  } else if (e.kind === 'roc') {
-    const d = turnK(e), perch = e.state === 'perch', flap = perch ? 0.2 : Math.sin(e.t * (e.state === 'gust' ? 18 : 8));
-    ctx.scale(d, 1);
-    ctx.fillStyle = hit ? '#ffffff' : '#140e22'; ctx.strokeStyle = 'rgba(190,150,255,.55)'; ctx.lineWidth = 1.2;
-    for (const s of [-1, 1]) {                         // wings
-      ctx.beginPath(); ctx.moveTo(-6, -4); ctx.quadraticCurveTo(-30, -28 * flap * s - 6, -66, -10 - 34 * flap); ctx.lineTo(-40, 4); ctx.quadraticCurveTo(-20, 8, -6, 6); ctx.closePath();
-      if (perch) { ctx.save(); ctx.scale(0.45, 0.6); } ctx.fill(); ctx.stroke(); if (perch) ctx.restore();
-    }
-    ctx.beginPath(); ctx.ellipse(0, 0, 30, 14, 0, 0, 7); ctx.fill(); ctx.stroke();     // body
-    ctx.beginPath(); ctx.moveTo(-28, 0); ctx.lineTo(-52, -6); ctx.lineTo(-50, 8); ctx.closePath(); ctx.fill();   // tail
-    ctx.beginPath(); ctx.arc(26, -8, 9, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(33, -8); ctx.lineTo(44, -4); ctx.lineTo(33, -3); ctx.fill();   // head, beak
-    ctx.fillStyle = e.state === 'tele' ? '#ffffff' : '#c8a8ff'; ctx.fillRect(27, -11, 3, 3);
-    if (perch) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(200,170,255,${0.5 + 0.3 * Math.sin(time * 8)})`; ctx.beginPath(); ctx.ellipse(8, 4, 10, 7, 0, 0, 7); ctx.fill(); }
-  } else if (e.kind === 'forge') {
-    const vent = e.state === 'vent', k = 0.8 + 0.2 * Math.sin(time * 6), R = 26;
-    ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, vent ? 46 : 32); g.addColorStop(0, `rgba(255,236,170,${vent ? 0.95 : 0.6 * k})`); g.addColorStop(0.5, `rgba(255,120,40,${vent ? 0.7 : 0.4})`); g.addColorStop(1, 'rgba(255,60,20,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, vent ? 46 : 32, 0, 7); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-    for (let i = 0; i < 6; i++) {                       // slag plates; they part when it vents
-      const a = i / 6 * Math.PI * 2 + e.t * 0.4, o = vent ? 12 : 2;
-      ctx.save(); ctx.rotate(a); ctx.translate(o, 0);
-      ctx.fillStyle = hit ? '#fff0d0' : '#2a0f08'; ctx.strokeStyle = 'rgba(255,120,50,.75)'; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.moveTo(R * 0.25, -R * 0.42); ctx.quadraticCurveTo(R * 1.05, -R * 0.5, R * 1.02, 0); ctx.quadraticCurveTo(R * 1.05, R * 0.5, R * 0.25, R * 0.42); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
-    }
-    ctx.fillStyle = '#1a0603'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.fill();
-    ctx.fillStyle = vent ? '#fff6d8' : '#ffb060'; ctx.fillRect(-6, -3, 4, 3); ctx.fillRect(2, -3, 4, 3);
-  } else if (e.kind === 'eel') {
-    ctx.restore(); ctx.save();
-    const tr = (boss && boss.trail) || [], col = HUES[e.hue || 'blue'].col;
-    for (let i = tr.length - 1; i >= 2; i -= 2) {        // the long black body, ringed with faint scales of its colour
-      const q = tr[i], r = Math.max(4, 15 - i * 0.24);
-      ctx.fillStyle = hit ? '#3a4a70' : '#04060c'; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.fill();
-      if (i % 6 === 0) { ctx.strokeStyle = col; ctx.globalAlpha = 0.25; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(q.x, q.y, r - 2, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
-    }
-    ctx.translate(cx, cy); ctx.scale(turnK(e), 1);
-    ctx.fillStyle = hit ? '#3a4a70' : '#04060c'; ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.globalAlpha = 1;
-    ctx.beginPath(); ctx.moveTo(-14, -13); ctx.quadraticCurveTo(14, -16, 26, -2); ctx.lineTo(10, 3); ctx.lineTo(24, 6); ctx.quadraticCurveTo(10, 15, -14, 13); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
-    ctx.strokeStyle = '#04060c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(8, -12); ctx.quadraticCurveTo(14, -30, 24, -28); ctx.stroke();   // the lure's stalk
-  }
+  if (e.kind === 'warden' && boss && boss.def) { const fl = arenaPx(boss.def).y1 - cy; ctx.beginPath(); ctx.rect(-400, -400, 800, 400 + fl); ctx.clip(); }   // the floor is solid: tips sink into the ice, never below it
+  const f = BART.BODY[e.kind]; if (f) f(e);
   ctx.restore();
 }
 function drawDormantBosses() {                       // before the fight the arena already shows what waits there
@@ -2447,22 +2389,20 @@ function drawDormantBosses() {                       // before the fight the are
     if (Math.abs(cx - cam.x - VW / 2) > VW || Math.abs(cy - cam.y - VH / 2) > VH) continue;
     const br = 0.5 + 0.5 * Math.sin(time * 1.3);
     if (d.kind === 'mother' || (boss === null && d.kind === 'mother')) {
-      ctx.fillStyle = '#1e1428'; ctx.beginPath(); ctx.ellipse(cx, cy - 8, 150, 34 + 3 * br, 0, 0, Math.PI); ctx.fill();
-      for (const ox of [-7, 0, 7]) { const sy = cy + (ox ? 13 : 12) * TILE; ctx.strokeStyle = 'rgba(120,90,150,.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx + ox * TILE, cy); ctx.lineTo(cx + ox * TILE, sy); ctx.stroke(); ctx.fillStyle = '#2a1c34'; ctx.beginPath(); ctx.ellipse(cx + ox * TILE, sy, 13, 15 + br, 0, 0, 7); ctx.fill(); }
+      for (const ox of [-7, 0, 7]) { const sy = cy + (ox ? 13 : 12) * TILE; ctx.save(); ctx.translate(cx + ox * TILE, sy); BART.sac({ t: time + ox, h: 30, flash: 0, open: false }); ctx.restore(); }
+      BART.motherShelf(cx, cy, br);
     } else if (d.kind === 'warden') {
-      ctx.fillStyle = `rgba(160,210,235,${0.25 + 0.1 * br})`; ctx.beginPath(); ctx.arc(cx, cy, 22, 0, 7); ctx.fill();
+      ctx.save(); ctx.translate(cx, cy + 6); ctx.globalAlpha = 0.55 + 0.1 * br; BART.warden({ t: time * 0.3, state: 'drift', vx: 0, flash: 0 }); ctx.restore();   // asleep, frozen in place
     } else if (d.kind === 'forge') {
-      ctx.fillStyle = '#2a0f08'; ctx.beginPath(); ctx.arc(cx, cy, 26, 0, 7); ctx.fill();
-      ctx.strokeStyle = `rgba(255,120,50,${0.3 + 0.3 * br})`; ctx.lineWidth = 2; ctx.stroke();
+      ctx.save(); ctx.translate(cx, cy); BART.forge({ t: 0, state: 'idle', flash: 0 }); ctx.restore();
     } else if (d.kind === 'eel') {
       const ex = cx + Math.cos(time * 0.4) * 90, ey = cy + Math.sin(time * 0.7) * 50;
       ctx.fillStyle = `rgba(160,200,255,${0.25 + 0.4 * br})`; ctx.fillRect(ex, ey, 3, 2); ctx.fillRect(ex + 8, ey, 3, 2);
     } else if (d.kind === 'roc') {
-      ctx.fillStyle = '#140e22'; ctx.beginPath(); ctx.ellipse(251.5 * TILE, 22 * TILE - 12, 22, 12, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#c8a8ff'; ctx.fillRect(251.5 * TILE + 14, 22 * TILE - 20, 3, 2 + br);
+      ctx.save(); ctx.translate(251.5 * TILE, 22 * TILE - 16); ctx.scale(0.7, 0.7); BART.roc({ t: time, state: 'perch', flash: 0, dir: -1, fv: -1 }); ctx.restore();
     }
   }
-  if (boss && boss.def.kind === 'mother') { const cx = (boss.def.x + 0.5) * TILE, cy = (boss.def.y + 0.5) * TILE; ctx.fillStyle = '#1e1428'; ctx.beginPath(); ctx.ellipse(cx, cy - 8, 150, 36, 0, 0, Math.PI); ctx.fill(); }
+  if (boss && boss.def.kind === 'mother') BART.motherShelf((boss.def.x + 0.5) * TILE, (boss.def.y + 0.5) * TILE, 1);
   if (boss) for (const mk of boss.marks) {            // warnings: a glowing streak where something is about to fall
     const k = 1 - mk.t / mk.max, A = arenaPx(boss.def); ctx.fillStyle = `rgba(255,240,210,${0.06 + 0.22 * k})`; ctx.fillRect(mk.x - 6, A.y0, 12, A.y1 - A.y0);
   }
@@ -2470,6 +2410,7 @@ function drawDormantBosses() {                       // before the fight the are
 function drawBossGlow() {
   if (!boss) return;
   const A = arenaPx(boss.def);
+  for (const e of boss.parts) { const g = BART.GLOW[e.kind]; if (!g || e.dead) continue; ctx.save(); ctx.translate(e.x + e.w / 2, e.y + e.h / 2); g(e); ctx.restore(); }
   if (boss.def.kind === 'forge') {
     const lv = boss.lava;
     if (lv && lv.t < 1.2) { const k = 0.5 + 0.5 * Math.sin(time * 18); ctx.fillStyle = `rgba(255,110,40,${0.15 + 0.2 * k})`; ctx.fillRect(A.x0, A.y1 - 14, A.x1 - A.x0, 14); }
@@ -3588,9 +3529,153 @@ function bloat(e, pass) {
   c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.ellipse(rx - r * 0.35, ry - r * 0.45, r * 0.32, r * 0.18, -0.5, 0, TAU); c.fill();   // a wet sheen
   c.restore();
 }
-return { murk, wing, drip, crawler, wisp, bloat };
+return { murk, wing, drip, crawler, wisp, bloat, shade, slit, glowAt };
 })();
 
+/* =====================================================================
+   Boss art (v0.39), in the creature style: shape first, one signature each, gradient volume with an inner rim,
+   slit eyes, lagging parts. Bodies draw before the darkness (drawBoss); eyes, cores and seams draw in the
+   glow pass (bossGlowArt) so they read in the dark.
+   ===================================================================== */
+const BART = (() => {
+const { shade, slit, glowAt } = CR, TAU = Math.PI * 2;
+const leaf = (c, x0, y0, a, len, wid) => { const cx = Math.cos(a), sy = Math.sin(a), nx = -sy * wid, ny = cx * wid, mx = x0 + cx * len * 0.5, my = y0 + sy * len * 0.5;
+  c.moveTo(x0, y0); c.quadraticCurveTo(mx + nx, my + ny, x0 + cx * len, y0 + sy * len); c.quadraticCurveTo(mx - nx, my - ny, x0, y0); c.closePath(); };
+const wardenXf = e => { if (e.state === 'dive') ctx.rotate(clamp((e.vx || 0) / 900, -0.4, 0.4)); if (e.state === 'rest') { ctx.translate(0, 8); ctx.scale(1.1, 0.8); } };
+const HEM = [9, 4, 12, 6, 10, 3, 8];
+
+/* The Rime Warden: a shroud of frost under a crown of uneven icicles; it splits open over a cold heart when it rests. */
+function warden(e) {
+  const t = e.t || 0, st = e.state, tele = st === 'tele', dive = st === 'dive', hit = e.flash > 0, sway = clamp(-(e.vx || 0) / 300, -1, 1);
+  ctx.save(); wardenXf(e);
+  for (const [x0, L, a] of [[-11, 10, -0.5], [-6, 16, -0.25], [-1, 22, -0.05], [4.5, 14, 0.2], [9, 18, 0.38], [13, 8, 0.62]]) {
+    const len = L * (tele ? 1.35 : 1); ctx.save(); ctx.translate(x0, -18); ctx.rotate(a + (tele ? Math.sin(time * 30 + x0) * 0.05 : 0));
+    ctx.fillStyle = hit ? '#ffffff' : '#d4f0ff'; ctx.beginPath(); ctx.moveTo(-2.8, 0); ctx.lineTo(0, -len); ctx.lineTo(0, 0); ctx.fill();
+    ctx.fillStyle = hit ? '#dfefff' : '#5a8eb0'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -len); ctx.lineTo(2.8, 0); ctx.fill(); ctx.restore();
+  }
+  const p = new Path2D(); p.moveTo(0, -25); p.quadraticCurveTo(13, -25, 15, -11); p.quadraticCurveTo(17, 5, 20 + sway * 3, 22);
+  HEM.forEach((L, i) => { const k = (i + 1) / (HEM.length + 1), x = 20 - 40 * k + sway * (2 + (i % 3)), y = 22 + (i % 2 ? -2 : L) + Math.sin(t * 2.2 + i * 1.3) * 1.6 - (dive ? 5 : 0); p.lineTo(x, y); });
+  p.lineTo(-20 + sway * 3, 22); p.quadraticCurveTo(-17, 5, -15, -11); p.quadraticCurveTo(-13, -25, 0, -25); p.closePath();
+  shade(ctx, p, hit ? '#e8f6ff' : '#4d7392', hit ? '#9ab8cc' : '#0c1828', 'rgba(220,245,255,.7)', -25, 32, 2.2);
+  ctx.fillStyle = '#04090f'; ctx.beginPath(); ctx.ellipse(2, -11, 7.5, 8.5, 0.1, 0, TAU); ctx.fill();          // the hollow of the hood
+  ctx.fillStyle = '#071220'; ctx.beginPath(); ctx.moveTo(0, -1); ctx.quadraticCurveTo(st === 'rest' ? 6 : 1.5, 6, 0, 14); ctx.quadraticCurveTo(st === 'rest' ? -6 : -1.5, 6, 0, -1); ctx.fill();   // the seam over the heart
+  ctx.restore();
+}
+function wardenGlow(e) {
+  const rest = e.state === 'rest', tele = e.state === 'tele'; ctx.save(); wardenXf(e);
+  slit(ctx, 5, -12, 2.2, tele ? 0.6 : 1, -0.15, tele ? '#ffffff' : '#cfeeff'); slit(ctx, -0.8, -11.4, 1.4, tele ? 0.4 : 0.7, 0.1, tele ? '#ffffff' : '#a8d8f0');
+  if (rest) { glowAt(ctx, 0, 6, 30, 'rgba(210,245,255,.75)'); slit(ctx, 0, 6, 2.5, 3, Math.PI / 2, '#ffffff'); } else glowAt(ctx, 0, 6, 9, 'rgba(160,220,255,.22)');
+  if (tele) glowAt(ctx, 0, -30, 26, 'rgba(220,245,255,.35)');
+  ctx.restore();
+}
+
+/* The Gale Roc: a raptor with fingered primaries, a crest and tail streamers that trail the wingbeat. */
+function rocWing(e, L, far, perch) {
+  const hit = e.flash > 0, sh = [4, -7], wr = perch ? [-15, -3] : [-13, -10 - 34 * L], ang = perch ? Math.PI * 0.97 : Math.atan2(wr[1] - sh[1], wr[0] - sh[0]);
+  const w = new Path2D(); w.moveTo(sh[0] + 6, sh[1] - 1); w.quadraticCurveTo((sh[0] + wr[0]) / 2, (sh[1] + wr[1]) / 2 - 4, wr[0], wr[1]); w.lineTo(wr[0] + 4, wr[1] + 9); w.quadraticCurveTo(wr[0] * 0.4 - 4, wr[1] * 0.4 + 9, -8, 5); w.closePath();
+  for (const [len, off] of [[46, -0.5], [54, -0.27], [50, -0.04], [42, 0.2], [32, 0.44]]) leaf(w, wr[0] + Math.cos(ang) * 3, wr[1] + Math.sin(ang) * 3 + off * 6, ang + off * (perch ? 0.35 : 0.8) - (perch ? 0 : 0.2), len * (perch ? 0.45 : 1), 6.5);
+  const top = hit ? '#ffffff' : far ? '#241c3a' : '#3b2f5c', bot = hit ? '#c8c0e0' : far ? '#06040c' : '#0c0818';
+  shade(ctx, w, top, bot, far ? 'rgba(170,140,230,.3)' : 'rgba(200,170,255,.6)', -40, 20, 1.6);
+}
+function roc(e) {
+  const d = turnK(e), t = e.t || 0, st = e.state, perch = st === 'perch', hit = e.flash > 0, sp = st === 'gust' ? 18 : 8;
+  ctx.scale(d, 1);
+  rocWing(e, perch ? 0 : Math.sin(t * sp - 0.4) * 0.9, true, perch);
+  ctx.strokeStyle = hit ? '#ddd' : '#0c0818'; ctx.lineCap = 'round';
+  [[24, -4], [30, 0], [21, 4]].forEach(([len, oy], k) => { let px = -24, py = oy * 0.3; for (let j = 1; j <= 4; j++) { const nx = -24 - len * j / 4, ny = oy * (0.3 + j * 0.25) + Math.sin(t * 5 - j * 0.7 + k) * j * 0.8; ctx.lineWidth = 3.4 - j * 0.6; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke(); px = nx; py = ny; } });
+  const b = new Path2D(); b.moveTo(26, -11); b.quadraticCurveTo(8, -17, -14, -9); b.quadraticCurveTo(-31, -3, -26, 4); b.quadraticCurveTo(-6, 14, 18, 7); b.quadraticCurveTo(29, 2, 26, -11); b.closePath();
+  b.moveTo(21, -12); b.quadraticCurveTo(25, -23, 36, -18); b.lineTo(48, -14); b.quadraticCurveTo(45, -9, 41, -7); b.lineTo(37, -9.5); b.quadraticCurveTo(30, -4, 21, -6); b.closePath();   // head and hooked beak
+  for (const [len, a] of [[11, -2.6], [15, -2.85], [9, -3.05]]) leaf(b, 26, -20, a + Math.sin(t * 4 + len) * 0.08, len, 2);                  // the crest, swept back
+  shade(ctx, b, hit ? '#ffffff' : '#3d3160', hit ? '#c8c0e0' : '#0b0716', 'rgba(205,175,255,.62)', -24, 14, 1.8);
+  ctx.fillStyle = hit ? '#fff' : '#d8c890'; ctx.beginPath(); ctx.moveTo(40, -16.5); ctx.lineTo(48, -14); ctx.quadraticCurveTo(45, -9, 41, -7); ctx.lineTo(42, -12); ctx.fill();   // pale beak tip
+  rocWing(e, perch ? 0 : Math.sin(t * sp) * 0.9, false, perch);
+}
+function rocGlow(e) {
+  ctx.scale(turnK(e), 1); const tele = e.state === 'tele';
+  slit(ctx, 33, -15.5, 2, tele ? 0.55 : 0.9, -0.2, tele ? '#ffffff' : '#d8c0ff');
+  if (e.state === 'perch') glowAt(ctx, 6, 4, 18, `rgba(200,170,255,${0.35 + 0.2 * Math.sin(time * 8)})`);
+}
+
+/* The Forgeheart: a molten core caged in basalt plates of uneven size; the seams glow, and the plates blow apart when it vents. */
+const FPL = [[0, 1.25, 28], [1.35, 2.15, 24], [2.25, 3.55, 31], [3.65, 4.35, 25], [4.45, 5.5, 29], [5.6, 6.18, 23]];
+function forge(e) {
+  const vent = e.state === 'vent', hit = e.flash > 0, rot = (e.t || 0) * 0.25;
+  ctx.fillStyle = '#1e0703'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, TAU); ctx.fill();
+  FPL.forEach(([a0, a1, ro], i) => {
+    const am = (a0 + a1) / 2 + rot, o = vent ? 11 : 1.5, R = mulberry(i * 7919 + 3), p = new Path2D(), ri = 13;
+    const pt = (a, r) => [Math.cos(a + rot) * r + Math.cos(am) * o, Math.sin(a + rot) * r + Math.sin(am) * o];
+    p.moveTo(...pt(a0, ri)); const n = 4; for (let k = 0; k <= n; k++) { const a = a0 + (a1 - a0) * k / n; p.lineTo(...pt(a, ro + (k && k < n ? (R() - 0.5) * 5 : -2))); }
+    p.lineTo(...pt(a1, ri)); p.closePath();
+    shade(ctx, p, hit ? '#fff0d0' : '#4e2c20', hit ? '#c09070' : '#100403', 'rgba(255,150,70,.5)', -32, 32, 1.8);
+  });
+}
+function forgeGlow(e) {
+  const vent = e.state === 'vent', k = 0.8 + 0.2 * Math.sin(time * 6), rot = (e.t || 0) * 0.25;
+  glowAt(ctx, 0, 0, vent ? 50 : 24, `rgba(255,${vent ? 210 : 150},${vent ? 120 : 60},${vent ? 0.9 : 0.55 * k})`);
+  ctx.strokeStyle = `rgba(255,140,50,${vent ? 0.9 : 0.55 * k})`; ctx.lineWidth = vent ? 3 : 1.6;
+  FPL.forEach(([, a1], i) => { const a = (a1 + FPL[(i + 1) % FPL.length][0]) / 2 + rot; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 13, Math.sin(a) * 13); ctx.lineTo(Math.cos(a) * (vent ? 40 : 27), Math.sin(a) * (vent ? 40 : 27)); ctx.stroke(); });
+  slit(ctx, 5.5, -4, 2.4, vent ? 0.5 : 0.9, -0.2, vent ? '#fff6d8' : '#ffc070'); slit(ctx, -4, -3.4, 1.5, vent ? 0.35 : 0.6, 0.15, vent ? '#fff6d8' : '#ffa050');
+  ctx.strokeStyle = vent ? '#fff2c8' : 'rgba(255,170,80,.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-5, 4); ctx.lineTo(-2, 6); ctx.lineTo(1, 4); ctx.lineTo(4, 6.5); ctx.lineTo(6, 4.5); ctx.stroke();   // a jagged mouth
+}
+
+/* The Sporemother's pods: lumpy, veined, on stalks that sway late; an open pod peels back like petals over a lit core. */
+function sac(e) {
+  const t = e.t || 0, hit = e.flash > 0, h2 = e.h / 2;
+  ctx.strokeStyle = '#2a1c34'; ctx.lineCap = 'round'; let px = 0, py = -h2;
+  for (let j = 1; j <= 8; j++) { const nx = Math.sin(t * 1.2 - j * 0.45) * j * 1.3, ny = -h2 - 260 * j / 8; ctx.lineWidth = 2 + j * 0.35; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke(); px = nx; py = ny; }
+  const top = hit ? '#e8ffe0' : '#4a3460', bot = hit ? '#90a888' : '#120a1a', rim = 'rgba(200,160,240,.55)';
+  if (e.open) {
+    const c = new Path2D(); c.ellipse(0, 2, 9, 12, 0, 0, TAU); ctx.fillStyle = '#1a0e20'; ctx.fill(c);         // the bared core
+    for (const [a, len, ox] of [[-2.75, 17, -4], [-2.15, 15, -2], [-0.95, 16, 2], [-0.35, 18, 4]]) { const p = new Path2D(); leaf(p, ox, -6, a + Math.sin(t * 3 + a) * 0.07, len, 6.5); shade(ctx, p, top, bot, rim, -14, 12, 1.4); }   // peeled petals
+  } else {
+    const p = new Path2D(); p.moveTo(0, -15); p.quadraticCurveTo(9, -13, 12, 1); p.quadraticCurveTo(14, 15, 1, 16); p.quadraticCurveTo(-13, 16, -12, 2); p.quadraticCurveTo(-10, -13, 0, -15); p.closePath();
+    shade(ctx, p, top, bot, rim, -15, 16, 1.8);
+    ctx.strokeStyle = 'rgba(20,10,28,.6)'; ctx.lineWidth = 1; for (const [x0, x1] of [[-3, -6], [1, 2], [4, 8]]) { ctx.beginPath(); ctx.moveTo(x0 * 0.4, -12); ctx.quadraticCurveTo(x0, 0, x1, 13); ctx.stroke(); }
+  }
+}
+function sacGlow(e) {
+  if (e.open) { const k = 0.7 + 0.3 * Math.sin(time * 8); glowAt(ctx, 0, 3, 20, `rgba(170,255,150,${0.55 * k})`); slit(ctx, 0, 3, 3, 3.5, Math.PI / 2, `rgba(220,255,200,${0.8 * k})`); }
+  else { ctx.globalAlpha = 0.25 + 0.15 * Math.sin(time * 2 + e.x); ctx.fillStyle = '#c8ffb8'; for (const [x, y, r] of [[-4, 4, 0.9], [3, -2, 0.7], [5, 8, 1.1]]) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1; }
+}
+function motherShelf(cx, cy, br) {                    // the fungal mass on the grotto roof: overlapping caps, gills beneath, strands hanging
+  const R = mulberry(1777);
+  for (let i = 0; i < 9; i++) {
+    const x = cx - 150 + i * 37 + (R() - 0.5) * 14, rx = 28 + R() * 24, ry = 20 + R() * 16 + br * 2, y = cy - 8 - R() * 8, p = new Path2D();
+    p.ellipse(x, y, rx, ry, (R() - 0.5) * 0.3, 0, Math.PI); shade(ctx, p, '#3c2a4c', '#0e0814', 'rgba(190,150,230,.35)', y, y + ry, 1.6);
+    ctx.strokeStyle = 'rgba(14,8,20,.7)'; ctx.lineWidth = 1; for (let g = -3; g <= 3; g++) { ctx.beginPath(); ctx.moveTo(x + g * rx * 0.2, y + 2); ctx.lineTo(x + g * rx * 0.24, y + ry * 0.8); ctx.stroke(); }
+  }
+  ctx.strokeStyle = '#1a1024'; ctx.lineCap = 'round';
+  for (let i = 0; i < 7; i++) { const x0 = cx - 130 + i * 43 + (R() - 0.5) * 20, L = 20 + R() * 40; let px = x0, py = cy + 18; for (let j = 1; j <= 4; j++) { const nx = x0 + Math.sin(time * 1.3 - j * 0.6 + i) * j * 1.2, ny = cy + 18 + L * j / 4; ctx.lineWidth = 2.4 - j * 0.45; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke(); px = nx; py = ny; } }
+}
+
+/* The Lightless: one long tapering body through its trail, a fin ridge on top, scales that glint its colour, a jaw that opens to lunge. */
+function eel(e, cx, cy) {
+  const tr = (boss && boss.trail) || e._trail || [], col = HUES[e.hue || 'blue'].col, hit = e.flash > 0, rgb = hexRGB(col);
+  const pts = [{ x: cx, y: cy }]; for (let i = 0; i < tr.length; i += 2) pts.push(tr[i]);
+  if (pts.length > 2) {
+    const L = [], Rr = [], top = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, dl = Math.hypot(dx, dy) || 1, nx = -dy / dl, ny = dx / dl, w = Math.max(2.5, 14 - i * 0.45);
+      L.push([pts[i].x + nx * w, pts[i].y + ny * w]); Rr.push([pts[i].x - nx * w, pts[i].y - ny * w]); top.push(ny < 0 ? L[i] : Rr[i]);
+    }
+    ctx.fillStyle = hit ? '#3a4a70' : '#04060c'; ctx.beginPath(); ctx.moveTo(...L[0]); for (const q of L) ctx.lineTo(...q); for (let i = Rr.length - 1; i >= 0; i--) ctx.lineTo(...Rr[i]); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = hit ? '#3a4a70' : '#04060c'; ctx.beginPath();                                          // a ragged fin along the top
+    for (let i = 2; i < top.length - 2; i++) { const [x, y] = top[i], [x2, y2] = top[i + 1], up = 4 + (i % 3) * 2.5 - i * 0.08; ctx.moveTo(x, y); ctx.lineTo((x + x2) / 2 - 2, Math.min(y, y2) - Math.max(1, up)); ctx.lineTo(x2, y2); }
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${rgb},.32)`; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(...top[1]); for (let i = 2; i < top.length; i++) ctx.lineTo(...top[i]); ctx.stroke();   // its colour along the back
+    ctx.fillStyle = `rgba(${rgb},.3)`; for (let i = 3; i < pts.length; i += 3) { ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 1.2, 0, TAU); ctx.fill(); }
+  }
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(turnK(e), 1);
+  const open = e.state === 'lunge' ? 1 : e.state === 'tele' ? 0.6 : 0.12, h = new Path2D();
+  h.moveTo(-16, -11); h.quadraticCurveTo(12, -16, 27, -3 - open * 3); h.lineTo(9, 1); h.lineTo(24, 4 + open * 8); h.quadraticCurveTo(10, 15, -16, 11); h.quadraticCurveTo(-26, 0, -16, -11); h.closePath();
+  shade(ctx, h, hit ? '#4a5a80' : '#141a2c', hit ? '#2a3450' : '#020308', `rgba(${rgb},.45)`, -16, 14, 1.6);
+  ctx.fillStyle = '#c8d4e8'; for (const [x, y, s] of [[22, -3 - open * 2.6, 1], [17, -2.4 - open * 1.8, -1], [14, 2.5 + open * 4, 1], [19, 3.4 + open * 6, -1]]) { ctx.beginPath(); ctx.moveTo(x - 1.2, y); ctx.lineTo(x, y + 2.6 * (y < 0 ? 1 : -1)); ctx.lineTo(x + 1.2, y); ctx.fill(); }   // needle teeth
+  ctx.strokeStyle = '#04060c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(8, -12); ctx.quadraticCurveTo(14, -30, 24, -28); ctx.stroke();   // the lure's stalk
+  ctx.restore();
+}
+const BODY = { warden, roc, forge, sac }, GLOW = { warden: wardenGlow, roc: rocGlow, forge: forgeGlow, sac: sacGlow };
+return { BODY, GLOW, eel, motherShelf, warden, roc, forge, sac };
+})();
 function drawEnemy(e) {
   turnTick(e); turnDraw(e, drawEnemyBody);
   if (e.hue) {                                                    // a shell of coloured light
