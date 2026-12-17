@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.37.1';
+const VERSION = '0.38.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -467,10 +467,10 @@ function addOuterRegions(g, m) {
   ladder(4, 74, 171);                                           // Rootway: a long root-shaft down the far west to the Drowned Vault
   R(8, 104, 69, 107, '.'); R(36, 108, 41, 110, '~');            //   with a side tunnel to the Dunes bluff, cut by a Flashstep trench
   m.beacons.push({ x: 122, gy: 74 }); m.lamps.push({ x: 92, gy: 74 }, { x: 60, gy: 39 }); m.pools.push({ x: 110, gy: 74 });
-  m.lore.push({ x: 26, gy: 74, title: "Keeper's Log XX — The Prism",
-    text: "In 1666 Isaac Newton let a beam of sunlight through a glass prism and watched it fan out into a rainbow. White light, he showed, is every colour at once, and a prism bends each colour by a different amount.\nSome crystal down here was grown to answer one colour only. Split your light, and choose." },
-  { x: 44, gy: 39, title: "Keeper's Log XIV — Foxfire",
-    text: "Rotting wood in old forests sometimes glows a faint green, a light called foxfire. It comes from fungi that burn their food with a chemical giving off light instead of heat: cold light, like a firefly's.\nThe caps here glow the same way. They feed on the dark, and so does what grazes on them." });
+  m.lore.push({ x: 26, gy: 74, title: "Keeper's Log XX: The Prism",
+    text: "Bought a prism off a trader for two flasks of oil. Overpaid, probably. Held it to the lamp and the wall went red, orange, yellow, green, blue, violet, all of it out of one white flame. Newton did the same with sunlight in 1666 and decided white was never one colour to begin with.\nThe seals down here are fussier than my wall. Each one wants a single colour, and nothing else will touch it." },
+  { x: 44, gy: 39, title: "Keeper's Log XIV: Foxfire",
+    text: "Apprentice's note, pinned under a stone:\nThe green on the old logs is called foxfire. It's a fungus. It makes light the way a firefly does, cold, no heat at all. I put my hand right on it. The caps in here are the same.\nThe things that eat the caps are not cold. Found that out too." });
   m.upgrades.push({ x: 18, gy: 71, kind: 'prism', amt: 1, name: 'Prism Lens', boss: 'mother' }, { x: 50, gy: 24, kind: 'mask', amt: 1, name: 'Glowcap Wick' });
   E('murk', 40, 74, { swarm: 4 }); E('wing', 56, 60, { swarm: 5 }); E('shell', 70, 74);
   E('murk', 108, 74, { swarm: 3 }); E('drip', 70, 52); E('drip', 116, 52);
@@ -485,8 +485,8 @@ function addOuterRegions(g, m) {
   R(239, 28, 242, 73, '.');                                     // a drop into the Rime Hollows (one way back down)
   R(322, 22, 332, 30, '#');                                     // the Vents' lip: nine tiles of sheer rock, a one-way drop back to the Spires (the way in is Prism's red doors)
   m.beacons.push({ x: 140, gy: 31 }); m.lamps.push({ x: 226, gy: 31 });
-  m.lore.push({ x: 228, gy: 19, title: "Keeper's Log XV — Why the Sky Is Blue",
-    text: "Sunlight is every colour at once. Air scatters the short blue waves far more than the long red ones, so the whole sky glows blue, while a low sun, seen through more air, is left red and gold.\nUp here the air is thin and the sky goes almost black. What flies this high has learned to do without much light." });
+  m.lore.push({ x: 228, gy: 19, title: "Keeper's Log XV: Why the Sky Is Blue",
+    text: "Climbed till my ears popped. Up here the sky goes from blue to nearly black, because there isn't enough air left to scatter the blue about. Down on the shore that same scattering is why the sky is blue at all, and why the evening sun goes red: by then its blue has been spent on the way.\nSomething big roosts on the top spire. It has never once needed a lantern." });
   m.upgrades.push({ x: 251, gy: 22, kind: 'blade', amt: 1, name: 'Light Blade', boss: 'roc' });
   E('wisp', 180, 14, { swarm: 5 }); E('wisp', 300, 10, { size: 'big' }); E('wing', 312, 20, { swarm: 4 }); E('shell', 297, 31, { size: 'big' });
   E('murk', 305, 31, { swarm: 4 }); E('wing', 190, 22, { elite: true }); E('wisp', 315, 16, { elite: true }); E('murk', 150, 31, { swarm: 3 });
@@ -511,8 +511,8 @@ function addOuterRegions(g, m) {
   ladder(360, 31, 71); ladder(380, 71, 100); ladder(350, 100, 152); ladder(386, 152, 197);
   for (let y = 162; y <= 196; y++) if (g[y][391] === '.') g[y][391] = 'F';   // a curtain of fire walls off the Cinder Wick (Ember Shell)
   m.beacons.push({ x: 342, gy: 100 }); m.lamps.push({ x: 372, gy: 152 }); m.pools.push({ x: 392, gy: 71 });
-  m.lore.push({ x: 350, gy: 71, title: "Keeper's Log XVI — Red Hot",
-    text: "Heat anything enough and it glows: dull red first, then orange, yellow, and at last white. Smiths judged a blade's heat by its colour long before thermometers; the colour of a glow tells you how hot it is.\nThese vents burn red. What lives here has grown a skin of red light against everything else." });
+  m.lore.push({ x: 350, gy: 71, title: "Keeper's Log XVI: Red Hot",
+    text: "Red. Orange. Yellow. White.\nThat's the order iron goes as it heats, and the old smiths read the temperature off the colour without a thermometer to their name. These vents never get past red.\nThe creatures here wear red light like a coat. White slides off them. Red goes straight through." });
   m.upgrades.push({ x: 393, gy: 197, kind: 'mask', amt: 1, name: 'Cinder Wick' });
   E('wing', 355, 15, { swarm: 4 }); E('murk', 380, 31, { size: 'big', elite: true, hue: 'red' });
   E('shell', 345, 71, { size: 'big', elite: true }); E('murk', 375, 71, { swarm: 4, hue: 'red' });
@@ -528,8 +528,8 @@ function addOuterRegions(g, m) {
   ladder(271, 161, 197); R(271, 164, 274, 164, 'B');            // down through the floor of Kelp Deep, past a blue seal
   L([[322, 194, 325], [316, 191, 319], [322, 188, 325], [312, 182, 319]]);   // a climb whose last step needs an ability
   m.beacons.push({ x: 258, gy: 197 }); m.lamps.push({ x: 294, gy: 197 });
-  m.lore.push({ x: 222, gy: 197, title: "Keeper's Log XVIII — The Midnight Zone",
-    text: "Sea water swallows red light within a few metres, and a thousand metres down no sunlight is left at all. Below that lies the midnight zone, where the only light is the glow of living things — and most of it is blue.\nYour lantern is the brightest thing that has ever come down here. Everything has seen it." });
+  m.lore.push({ x: 222, gy: 197, title: "Keeper's Log XVIII: The Midnight Zone",
+    text: "Depth, from the old diving charts:\nTen metres: the red is gone.\nTwo hundred: the blue is going.\nOne thousand: no sunlight at all. Whatever glows below that makes its own light, and nearly all of it glows blue.\nI took the lantern down once. Every eye in the deep turned toward it. I came back up." });
   m.upgrades.push({ x: 315, gy: 182, kind: 'power', amt: 20, name: 'Lens Shard' });
   E('bloat', 284, 178, { size: 'big', elite: true, hue: 'blue' }); E('murk', 245, 196 + 1, { swarm: 4, hue: 'blue' });
   E('shell', 268, 197, { size: 'big', elite: true }); E('drip', 290, 168); E('wing', 318, 176, { swarm: 3, hue: 'blue' });
@@ -558,10 +558,10 @@ function addOuterRegions(g, m) {
   L([[196, 161, 203], [190, 164, 194], [196, 167, 199]]);
   m.tides.push({ x0: 8, y0: 136, x1: 203, y1: 197, low: 198, high: 150 });
   m.beacons.push({ x: 30, gy: 171 }); m.lamps.push({ x: 140, gy: 171 }, { x: 116, gy: 197 }); m.pools.push({ x: 75, gy: 171 });
-  m.lore.push({ x: 130, gy: 171, title: "Keeper's Log XIX — Tides",
-    text: "The Moon's gravity pulls the ocean into a bulge on the side of the Earth facing it, and another on the far side. As the Earth turns through them, most coasts get two high tides and two low tides a day.\nThe keepers shelved their best charts high, where only the tide could carry them. Wait for the water, and let it lift you." },
-  { x: 120, gy: 197, title: "Keeper's Log XVII — The Dark Room",
-    text: "Let light into a dark room through one small hole and an upside-down picture of the world outside appears on the far wall. Artists traced pictures this way for centuries; it is how every camera, and every eye, works.\nThe keepers stored their charts down here, in the dark, where nothing could fade them." });
+  m.lore.push({ x: 130, gy: 171, title: "Keeper's Log XIX: Tides",
+    text: "The Moon pulls the sea into a bulge on the near side of the world and another on the far side, and the world turns through both. Two highs and two lows a day, on most coasts.\nThe archivists used that. Their best charts sit on shelves no ladder reaches. Wait for high water and float up to them." },
+  { x: 120, gy: 197, title: "Keeper's Log XVII: The Dark Room",
+    text: "A memory. My father blacked out the attic, pricked one hole in the shutter, and the street appeared on the far wall, upside down, carts and all. Every eye works that way. So does every camera.\nHe said light remembers what it touches until something lets it go. That's why the charts are kept down here, in the dark." });
   m.upgrades.push({ x: 121, gy: 149, kind: 'mask', amt: 1, name: 'Archive Wick' });
   E('shell', 80, 171, { size: 'big' }); E('murk', 100, 171, { swarm: 4 }); E('crawler', 63, 171, { swarm: 3 }); E('drip', 70, 140); E('drip', 170, 140);
   E('wing', 130, 158, { swarm: 4 }); E('murk', 180, 171, { elite: true, hue: 'blue' }); E('murk', 30, 197, { swarm: 5 }); E('shell', 80, 197, { elite: true, hue: 'blue' });
@@ -610,8 +610,8 @@ function addRegions(g, m) {
   R(26, 80, 34, 81, 'S');                                  // wide quicksand
   R(4, 74, 14, 79, '#'); R(17, 77, 18, 77, '#');           // bluff with a step up to it
   m.beacons.push({ x: 58, gy: 80 }); m.lamps.push({ x: 22, gy: 80 });
-  m.lore.push({ x: 37, gy: 80, title: "Keeper's Log XI — Singing Sand",
-    text: "Some dunes hum or boom when sand slides down their faces, a sound sailors once blamed on spirits. Quicksand is only sand so soaked it can no longer hold weight: you sink slowly, and can climb out if you don't linger.\nWhat lives under this beach grips like a crab, and like a crab it lets go of whatever thrashes hard enough." });
+  m.lore.push({ x: 37, gy: 80, title: "Keeper's Log XI: Singing Sand",
+    text: "Sand that sings. Sand that swallows. These dunes do both.\nThe singing is only sand sliding down a slope, though sailors blamed ghosts for it. The swallowing is wet sand that can't hold your weight. You sink slowly, and you can climb out if you keep moving.\nWhatever lives under the beach grips like a crab. Like a crab, it lets go of anything that fights hard enough." });
   m.upgrades.push({ x: 9, gy: 74, kind: 'fuel', amt: 25, name: 'Sunbaked Flask' });
   for (const [x0, y, x1] of [[29, 77, 33], [35, 74, 38], [41, 71, 44], [46, 68, 49], [40, 65, 43], [34, 65, 37], [28, 65, 31], [21, 66, 25]]) R(x0, y, x1, y, '#');   // sandstone slabs up the sky
   m.upgrades.push({ x: 22, gy: 66, kind: 'power', amt: 20, name: 'Lens Shard' });
@@ -634,8 +634,8 @@ function addRegions(g, m) {
   R(115, 49, 117, 49, '#'); R(119, 46, 120, 46, '#'); R(122, 43, 122, 43, '#');   // ledges up the shaft
   for (const [x0, y, x1] of [[126, 37, 131], [134, 34, 138], [142, 31, 146], [150, 28, 154], [158, 26, 162], [166, 23, 172], [100, 37, 105], [92, 34, 96]]) R(x0, y, x1, y, 'I');
   m.beacons.push({ x: 100, gy: 40 }); m.lamps.push({ x: 140, gy: 40 });
-  m.lore.push({ x: 110, gy: 40, title: "Keeper's Log XII — Ice Blink",
-    text: "Polar sailors watched for 'ice blink': a white glare on the underside of low clouds, thrown up by pack ice beyond the horizon. Ice is mostly clear, but its countless cracks scatter light back the way it came.\nThe cold things here are drawn to any flame. They would rather put it out." });
+  m.lore.push({ x: 110, gy: 40, title: "Keeper's Log XII: Ice Blink",
+    text: "Polar sailors knew there was pack ice past the horizon before they ever saw it. The ice threw a white glare up onto the bottoms of the clouds, and they called it ice blink. Clear ice, cracked a thousand ways, sends light back where it came from.\nThe cold things in the Hollows come to a flame the way moths do. Moths, though, don't mean to put it out." });
   m.upgrades.push({ x: 170, gy: 23, kind: 'mask', amt: 1, name: 'Frost Wick' });
   R(108, 37, 109, 39, '#'); R(150, 38, 151, 39, '#'); R(160, 37, 161, 39, '#');                 // frozen boulders on the floor
   R(140, 12, 141, 21, 'I'); R(155, 12, 156, 18, 'I'); R(128, 12, 129, 25, 'I');                // icicles hanging from the roof
@@ -655,8 +655,8 @@ function addRegions(g, m) {
   R(180, 127, 182, 128, '~'); R(194, 127, 196, 128, '~'); R(218, 127, 220, 128, '~');   // flooded pits
   R(231, 118, 250, 126, '#'); R(226, 124, 227, 124, '#'); R(228, 121, 229, 121, '#');  // a sunken pillar
   m.beacons.push({ x: 213, gy: 127 }); m.lamps.push({ x: 188, gy: 127 });
-  m.lore.push({ x: 166, gy: 127, title: "Keeper's Log XIII — Lights Below",
-    text: "Most creatures of the deep sea make their own light. Some flash to startle hunters, some glow to hide their shadow from below, and the pufferfish makes itself too big and too sharp to swallow.\nDo not keep your light on one for long." });
+  m.lore.push({ x: 166, gy: 127, title: "Keeper's Log XIII: Lights Below",
+    text: "Things in the deep make their own light, and each has its reason. Some flash to startle whatever hunts them. Some glow on their bellies so they cast no shadow from below. The puffer doesn't bother with light at all. It just gets too big and too spiny to swallow.\nOurs swell when you shine on them. Don't shine for long." });
   m.upgrades.push({ x: 238, gy: 118, kind: 'power', amt: 20, name: 'Lens Shard' });
   R(160, 100, 162, 109, '#'); R(185, 100, 187, 107, '#'); R(225, 100, 227, 105, '#');          // rock hanging from the roof
   R(170, 124, 173, 126, '#'); R(200, 125, 202, 126, '#');                                         // reefs on the floor
@@ -730,26 +730,26 @@ const floorBelow = (x, y) => { while (y < H && !isSolid(x, y)) y++; return y; };
 
 let SPAWN = { x: 3 * TILE + 7, y: 40 * TILE - 28 };
 let LORE = [
-  { x: 10, gy: 40, title: "Keeper's Log I — The First Light",
-    text: "The Pharos of Alexandria, finished around 280 BCE, was one of the Seven Wonders of the Ancient World. It is thought to have stood over 100 metres tall, with a fire burning at its top to guide ships into harbour.\nThe dark here is older than any fire. Keep yours lit." },
-  { x: 26, gy: 40, title: "Keeper's Log II — Wickies",
-    text: "Lighthouse keepers were nicknamed \"wickies\": they spent their nights trimming lamp wicks so the flame burned bright and clean, without blackening the glass with soot.\nThe old keepers' walkways answer only to light. Hold your lantern close to the drowned path." },
-  { x: 43, gy: 40, title: "Keeper's Log III — Fresnel's Rings",
-    text: "In 1822 Augustin-Jean Fresnel designed a lens built from rings of glass prisms. It gathered and bent light like a huge solid lens at a fraction of the weight, and the best could throw a beam more than 20 miles out to sea.\nThe Great Lighthouse's lenses were Fresnel's children." },
-  { x: 68, gy: 40, title: "Keeper's Log IV — Every Light Has a Name",
-    text: "Each lighthouse has its own \"characteristic\": a pattern of flashes, such as two quick flashes every ten seconds, so sailors can tell which light they are seeing. By day, painted stripes and colours called daymarks do the same job." },
-  { x: 92, gy: 40, title: "Keeper's Log V — Angles",
-    text: "The law of reflection: light leaves a mirror at the same angle it arrived. Set a mirror at 45 degrees and a beam turns a perfect corner.\nThe keepers' mirrors still turn in their frames. Somewhere ahead, a crystal waits for the beam." },
-  { x: 33, gy: 18, title: "Keeper's Log VI — Orders of Glass",
-    text: "Lighthouse lenses were graded into \"orders\" by size. A first-order lens, used on major coastal lights, stood taller than a person and could weigh more than a tonne.\nThey say an oil flask was left high in these wrecks, past a path only light can find." },
-  { x: 47, gy: 18, title: "Keeper's Log VII — Borrowed Armour",
-    text: "Crabs and their kin wear their skeletons on the outside, and must crack free of them to grow. The shell-backs of these wrecks carry theirs only in front, like a shield held up against the light.\nThe keepers learned never to meet them face to face." },
-  { x: 135, gy: 56, title: "Keeper's Log VIII — Bent Light",
-    text: "Light slows down when it passes from air into water or glass, and bends as it changes speed. This is refraction: it is why a stick in a pool looks broken, and how every lens works.\nThe keepers kept their burning-glasses in bowls of water. What a lantern scatters, a bowl gathers to a point, and darkglass yields to nothing less." },
-  { x: 179, gy: 32, title: "Keeper's Log IX — Newton's Prism",
-    text: "In 1666 Isaac Newton passed sunlight through a glass prism and watched it fan into a rainbow. A prism always bends light toward its thicker end, and each colour by a slightly different amount.\nSome light only reaches its mark the long way round." },
-  { x: 178, gy: 8, title: "Keeper's Log X — The Last Keepers",
-    text: "Lamps once burned whale oil, then lard oil, then kerosene, before electricity took over. Today almost every lighthouse is automated, and the keepers are gone.\nThis one still needs you." },
+  { x: 10, gy: 40, title: "Keeper's Log I: The First Light",
+    text: "First entry.\nThe Pharos of Alexandria went up around 280 BCE: a tower perhaps a hundred metres tall with a fire on top, so ships could find the harbour at night. It was one of the Seven Wonders. Earthquakes brought it down.\nThe dark here was already old when the Pharos was new. Keep the lantern lit." },
+  { x: 26, gy: 40, title: "Keeper's Log II: Wickies",
+    text: "They called us wickies, after the wicks. Trim them straight and the flame burns clean; let them go ragged and the glass is black with soot by morning. Most nights, that was the whole job.\nThe walkways along this shore only show in light. Hold the lantern close and walk where it shows you." },
+  { x: 43, gy: 40, title: "Keeper's Log III: Fresnel's Rings",
+    text: "Fresnel, 1822. Instead of one great lump of glass, rings of prisms set around a small lens. The same bend for a fraction of the weight, and a beam that carried twenty miles out to sea.\nEvery lens in the Great Lighthouse came from that idea. Every shard you pick up is a piece of one." },
+  { x: 68, gy: 40, title: "Keeper's Log IV: Every Light Has a Name",
+    text: "Every lighthouse flashes its own pattern. Two quick flashes every ten seconds. One long, then dark. Sailors count the flashes and know which coast they're on. By day the towers wear painted bands instead.\nOurs was red and white. The paint is long gone." },
+  { x: 92, gy: 40, title: "Keeper's Log V: Angles",
+    text: "Light leaves a mirror at the same angle it struck it. Set a mirror at forty-five degrees and a beam turns a clean corner.\nThe mirrors here still turn in their frames. Turn them right and the beam finds the crystal." },
+  { x: 33, gy: 18, title: "Keeper's Log VI: Orders of Glass",
+    text: "Lenses were sold by order. Sixth order for a harbour light, small enough to carry. First order for the great coastal towers: taller than a man, and more than a tonne of glass.\nRumour among the wreck-pickers: an oil flask sits high in these hulls, on a path only light can show." },
+  { x: 47, gy: 18, title: "Keeper's Log VII: Borrowed Armour",
+    text: "Crabs wear their skeletons on the outside and have to split them open to grow. The shellbacks in these wrecks keep only the front half, a shield held up toward the light.\nGo round. Never at the face." },
+  { x: 135, gy: 56, title: "Keeper's Log VIII: Bent Light",
+    text: "Light changes speed going from air into water or glass, and bends where it crosses. That's refraction. It's why a stick looks broken in a pool, and why a lens works at all.\nWe kept our burning-glasses in bowls of water. A lantern scatters; a bowl gathers. Darkglass gives way to gathered light and to nothing else." },
+  { x: 179, gy: 32, title: "Keeper's Log IX: Newton's Prism",
+    text: "A prism always bends light toward its thicker end, and each colour a little differently.\nI spent a whole winter trying to hit a mark around a corner with nothing but a prism and a lamp. It can be done. The light just has to go the long way." },
+  { x: 178, gy: 8, title: "Keeper's Log X: The Last Keepers",
+    text: "Whale oil, then lard oil, then kerosene, then electricity. Then no keepers at all: nearly every lighthouse runs itself now.\nThis one never learned how. It still needs you." },
 ];
 let HOOK_DEF = [];
 let MIRROR_DEF = [{ x: 100, y: 33, d: '/' }, { x: 100, y: 37, d: '/' }, { x: 108, y: 37, d: '\\' }];
@@ -2106,7 +2106,7 @@ function drawHooks() {                                // light hooks: a ring of 
 }
 function drawLineFx() {                               // glow pass: the thread, the aura, the fire curtains
   const p = P;
-  for (const h of HOOK_DEF) glow((h.x + 0.5) * TILE, (h.y + 0.5) * TILE, 22, 'rgba(255,220,160,.35)');
+  for (const h of HOOK_DEF) { const hx = (h.x + 0.5) * TILE, hy = (h.y + 0.5) * TILE, near = upgrades.line && Math.hypot(hx - p.x, hy - p.y) < T.lineRange * 1.3; glow(hx, hy, 22, `rgba(255,220,160,${near ? 0.35 : 0.1})`); }
   if (upgrades.line && !p.line && state === 'play') {           // show what a cast would catch
     const a = p._lineTarget;
     if (a) { const k = 0.5 + 0.5 * Math.sin(time * 8); ctx.strokeStyle = `rgba(255,236,190,${0.35 + 0.35 * k})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(a.x, a.y, 13 + 2 * k, 0, 7); ctx.stroke(); }
@@ -3271,7 +3271,6 @@ function drawShellback(c, x, y, s) {
   if (s.pass === 'glow') {
     const ey = el ? -22 : -19.5;
     eyes(c, 1, ey, 4, ey - 0.5, el ? '#ffd0a0' : '#c9f0ff', 1.3, 1.6);
-    softGlow(c, -10, -6, 7, `rgba(190,170,255,${0.18 + 0.1 * Math.sin(t * 3)})`);      // soft spot
     if (!el) { c.strokeStyle = 'rgba(214,207,242,.22)'; c.lineWidth = 1.5; c.beginPath(); c.arc(5, -9, 10.5, -1.45, 1.35); c.stroke(); }   // shield rim reads in deep dark
     if (el && hot) { c.strokeStyle = 'rgba(255,150,80,.9)'; c.lineWidth = 2; c.beginPath(); c.moveTo(13, -23); c.quadraticCurveTo(17, -11, 13.5, 0); c.stroke(); softGlow(c, 14, -11, 12, 'rgba(255,130,60,.35)'); }
     c.restore(); return;
@@ -3309,92 +3308,6 @@ function drawShellback(c, x, y, s) {
   }
   c.restore();
 }
-function drawGloomwing(c, x, y, s) {
-  const t = s.t || 0, el = !!s.elite, st = s.state || 'hover', tele = st === 'tele', swoop = st === 'swoop';
-  const span = el ? 15 : 12, flap = Math.sin(t * 7);
-  // wing tip: hover = slow undulation; tell = snapped up high and pulled in; swoop = swept back
-  const tipX = swoop ? span * 0.6 : tele ? span * 0.75 : span, tipY = swoop ? 7 : tele ? -8 : flap * 4;
-  const mid = swoop ? 0 : tele ? -3 : flap * 2;                     // wing mid-point follows the tip (undulation)
-  c.save(); c.translate(x, y);
-  if (swoop) c.rotate(Math.atan2(s.vy || 0, s.vx || 1) + Math.PI / 2);   // head (drawn pointing up) leads the dive
-  const ex = swoop ? 0 : (s.dir || 1) * 1;
-  if (s.pass === 'glow') {
-    const hot = tele || swoop;
-    eyes(c, ex - 2, -2, ex + 2, -2, hot ? '#ffb070' : el ? '#ffcf7a' : '#d9d0ff', 1.2, tele ? 0.9 : 1.5);
-    if (tele) softGlow(c, 0, -2, 9, 'rgba(255,150,70,.4)');
-    if (el) for (const g of [-1, 1]) for (const k of [0.5, 0.75, 0.97]) {             // bioluminescent wing spots
-      const px = g * tipX * k, py = -1 + (tipY + 1.5) * k + (1 - k) * mid * 0.5 + 1.2;
-      c.fillStyle = `rgba(255,190,100,${0.65 + 0.35 * Math.sin(t * 4 + k * 9 + g)})`; c.beginPath(); c.arc(px, py, 0.95, 0, TAU); c.fill();
-    }
-    c.restore(); return;
-  }
-  c.fillStyle = inkOf(s); c.strokeStyle = rimOf(s, el ? 'rgba(255,190,110,.55)' : RIM); c.lineWidth = 1.2;
-  // whip tail, trailing and swaying
-  const tl = swoop ? 9 : el ? 15 : 12, sw = swoop ? 0 : Math.sin(t * 4) * 3;
-  c.beginPath(); c.moveTo(0, 5); c.quadraticCurveTo(sw * 0.5, 5 + tl * 0.6, sw, 5 + tl); c.stroke();
-  if (el) { c.beginPath(); c.moveTo(sw - 2, 5 + tl - 3); c.lineTo(sw, 5 + tl + 0.5); c.lineTo(sw + 2, 5 + tl - 3); c.stroke(); }
-  // body + wings: a broad diamond
-  c.beginPath(); c.moveTo(0, -5.5);
-  for (const g of [1, -1]) {
-    if (g === -1) c.lineTo(0, 6);
-    const tx = g * tipX, ty = tipY;
-    if (g === 1) { c.quadraticCurveTo(g * tipX * 0.45, -5 + mid, tx, ty);                 // leading edge out
-      if (el) { c.lineTo(g * tipX * 0.82, ty * 0.7 + 3.5); c.lineTo(g * tipX * 0.66, ty * 0.5 + 2.5); c.lineTo(g * tipX * 0.48, ty * 0.3 + 4.5); }
-      c.quadraticCurveTo(g * tipX * 0.35, 3 + mid * 0.4, g * 2.5, 5.5); c.lineTo(0, 6); }
-    else { c.lineTo(g * 2.5, 5.5);
-      if (el) { c.quadraticCurveTo(g * tipX * 0.35, 3 + mid * 0.4, g * tipX * 0.48, ty * 0.3 + 4.5); c.lineTo(g * tipX * 0.66, ty * 0.5 + 2.5); c.lineTo(g * tipX * 0.82, ty * 0.7 + 3.5); c.lineTo(tx, ty); }
-      else c.quadraticCurveTo(g * tipX * 0.35, 3 + mid * 0.4, tx, ty);
-      c.quadraticCurveTo(g * tipX * 0.45, -5 + mid, 0, -5.5); }
-  }
-  c.closePath(); c.fill(); c.stroke();
-  // cephalic fins: two short forward lobes at the head
-  c.beginPath(); c.moveTo(-1.8, -5); c.quadraticCurveTo(-3.5, -8.5, -1, -8.2); c.moveTo(1.8, -5); c.quadraticCurveTo(3.5, -8.5, 1, -8.2); c.stroke();
-  c.restore();
-}
-function drawDripper(c, x, y, s) {
-  const t = s.t || 0, st = s.state || 'hang', tr = st === 'tremble', sh = tr ? Math.sin((s.time || t) * 80) * 1.2 : 0;
-  c.save(); c.translate(x + sh, y);
-  if (st === 'crawl') {
-    if (s.pass === 'glow') { eyes(c, (s.dir || 1) * 2 - 2.5, -6, (s.dir || 1) * 2 + 2.5, -6, '#d9d0ff', 1.3, 1.6); c.restore(); return; }
-    c.fillStyle = inkOf(s); c.strokeStyle = rimOf(s); c.lineWidth = 1.2;
-    for (let i = 0; i < 4; i++) { const lx = -7 + i * 4.7, k = Math.sin(t * 10 + i * 1.6) * 1.5; c.beginPath(); c.moveTo(lx, -3); c.quadraticCurveTo(lx + k, 0, lx + 2 * k, 0.5); c.stroke(); }
-    c.beginPath(); c.moveTo(-9, -2.5); c.quadraticCurveTo(-9, -11, 0, -11.5); c.quadraticCurveTo(9, -11, 9, -2.5); c.quadraticCurveTo(0, -0.5, -9, -2.5); c.fill(); c.stroke();
-    c.restore(); return;
-  }
-  const fall = st === 'fall', by = fall ? 2 : 4, bw = fall ? 5.5 : 8, bh = fall ? 11 : 7;
-  if (s.pass === 'glow') {
-    const col = tr ? '#ffb070' : '#b9a6ff';
-    for (const [dx, dy] of [[-3, 0.45], [0, 0.6], [3, 0.45]]) { c.fillStyle = col; c.globalAlpha = 0.6 + 0.4 * Math.sin(t * 3 + dx); c.beginPath(); c.arc(dx * bw / 8, by + bh * dy, 0.9, 0, TAU); c.fill(); }
-    c.globalAlpha = 1; if (tr) softGlow(c, 0, by + bh * 0.5, 9, 'rgba(255,140,60,.35)');
-    c.restore(); return;
-  }
-  c.fillStyle = inkOf(s); c.strokeStyle = rimOf(s); c.lineWidth = 1.1;
-  if (!fall) { c.beginPath(); c.moveTo(0, 0); c.lineTo(0, by); c.stroke(); }
-  // tentacles
-  for (let i = 0; i < 4; i++) {
-    const tx = (-4.5 + i * 3) * bw / 8, ph = t * (tr ? 18 : 2) + i * 1.3, sw = Math.sin(ph) * (tr ? 2 : 1.4);
-    c.beginPath();
-    if (fall) { c.moveTo(tx * 0.5, by); c.quadraticCurveTo(tx + sw, by - 4, tx * 1.4 + sw, by - 8); }
-    else { const L = 10 + (i % 2) * 4; c.moveTo(tx, by + bh); c.quadraticCurveTo(tx + sw, by + bh + L * 0.5, tx - sw * 0.5, by + bh + L); }
-    c.stroke();
-  }
-  // bell
-  c.beginPath();
-  if (fall) { c.moveTo(-bw, by); c.quadraticCurveTo(-bw, by + bh * 0.8, 0, by + bh); c.quadraticCurveTo(bw, by + bh * 0.8, bw, by); c.quadraticCurveTo(0, by - 3, -bw, by); }
-  else { const p = 1 + Math.sin(t * 2.2) * 0.08; c.moveTo(-bw * p, by + bh); c.quadraticCurveTo(-bw * p, by - 1, 0, by - 1); c.quadraticCurveTo(bw * p, by - 1, bw * p, by + bh);
-    for (let i = 1; i < 6; i++) c.lineTo(bw * p - i * (2 * bw * p / 6), by + bh + (i % 2 ? 1.2 : 0)); }
-  c.closePath(); c.fill(); c.stroke();
-  c.restore();
-}
-function murkSlug(c, x, y, s) {
-  const d = s.dir || 1, t = s.t || 0;
-  c.save(); c.translate(x, y); c.scale(d, 1);
-  if (s.pass === 'glow') { eyes(c, 7, -9, 10, -9, s.wind > 0 ? '#ffb070' : '#d9d0ff', 1.3, s.wind > 0 ? 1 : 1.8); if (s.wind > 0) softGlow(c, 11, -6, 7, 'rgba(255,140,60,.45)'); c.restore(); return; }
-  c.fillStyle = inkOf(s); c.strokeStyle = rimOf(s); c.lineWidth = 1.3; c.beginPath(); c.moveTo(-13, 0);
-  for (let i = 0; i <= 10; i++) { const px = -13 + i * 2.5, py = -4 - Math.sin(i / 10 * Math.PI) * 4 - (i > 7 ? 3 : 0) + Math.sin(t * 6 + i) * 0.8; c.lineTo(px, py); }
-  c.quadraticCurveTo(14, -6, 12, 0); c.closePath(); c.fill(); c.stroke();
-  c.restore();
-}
 function healthFlame(c, x, y, s) {
   c.save(); c.translate(x, y);
   c.fillStyle = '#d9cbb0'; c.fillRect(-3, 1, 6, 8); c.fillStyle = '#8a7a60'; c.fillRect(-3, 7.5, 6, 1.5);
@@ -3414,87 +3327,9 @@ function drawEmbers(c, x, y, s) {
     else { c.fillStyle = '#1c140e'; c.fill(); c.strokeStyle = '#7a5a36'; c.lineWidth = 1; c.stroke(); }
   }
 }
-return { drawMurkling, drawShellback, drawGloomwing, drawDripper, murkSlug, healthFlame, drawEmbers };
+return { drawMurkling, drawShellback, healthFlame, drawEmbers };
 })();
 /* Region creatures, drawn in two passes like the rest: 'body' under the darkness, 'glow' over it. */
-function drawCrawler(e, pass) {
-  const cx = e.x + e.w / 2, by = e.y + e.h, d = e.dir || 1, hit = e.flash > 0, el = e.elite;
-  const hidden = e.state === 'buried' || e.state === 'dive', rising = e.state === 'rise';
-  if (pass === 'glow') {
-    const hot = rising || e.state === 'lunge' || e.state === 'grab';
-    ctx.globalAlpha = hidden ? 0.35 + 0.2 * Math.sin(e.t * 2 + e.seed) : 0.95;
-    ctx.fillStyle = hot ? '#ffb070' : el ? '#ff9a6a' : '#f0d9a0';
-    const ey = hidden ? by - 9 : by - 9;
-    ctx.beginPath(); ctx.ellipse(cx + d * 6 - 2.5, ey, 1.4, hot ? 1 : 1.6, 0, 0, 7); ctx.ellipse(cx + d * 6 + 2.5, ey, 1.4, hot ? 1 : 1.6, 0, 0, 7); ctx.fill();
-    ctx.globalAlpha = 1; return;
-  }
-  const sand = '#b89562', dark = hit ? '#8a7a68' : el ? '#3a1e16' : '#2a2014', rim = hit ? '#fff2d8' : el ? 'rgba(220,120,80,.6)' : 'rgba(210,170,110,.45)';
-  if (hidden || rising) {                         // a low mound of disturbed sand
-    const sh = rising ? Math.sin(time * 70) * 1.5 : 0, k = rising ? 1.3 : 1;
-    ctx.fillStyle = sand; ctx.beginPath(); ctx.ellipse(cx + sh, by - 2, 15 * k, 4.5 * k, 0, Math.PI, 0); ctx.fill();
-    ctx.strokeStyle = 'rgba(80,60,35,.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(cx + sh, by - 2, 10 * k, 2.5 * k, 0, Math.PI, 0); ctx.stroke();
-    if (!rising) return;
-  }
-  // segmented, sand-armoured body with mandibles at the front
-  ctx.save(); ctx.translate(cx, by); ctx.scale(d, 1);
-  ctx.strokeStyle = dark; ctx.lineWidth = 1.6;
-  for (let i = 0; i < 4; i++) { const lx = -9 + i * 5, k = Math.sin(e.t * 16 + i) * 1.5; ctx.beginPath(); ctx.moveTo(lx, -4); ctx.lineTo(lx - 2 + k, 0); ctx.stroke(); }
-  ctx.fillStyle = dark; ctx.strokeStyle = rim; ctx.lineWidth = 1.2;
-  const cr = mulberry(((e.seed || 1) * 6151) | 0);
-  for (const [sx, r] of [[-9, 4.4 + cr() * 1.2], [-3, 5.5 + cr() * 1.2], [3, 6 + cr() * 1.3]]) { ctx.beginPath(); ctx.ellipse(sx, -6, r, r * 0.85, 0, Math.PI * 1.05, Math.PI * 1.95 + 0.2); ctx.lineTo(sx + r, -3); ctx.lineTo(sx - r, -3); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-  if (el) { ctx.fillStyle = dark; for (const sx of [-9, -3, 3]) { ctx.beginPath(); ctx.moveTo(sx - 2, -11); ctx.lineTo(sx, -16); ctx.lineTo(sx + 2, -11); ctx.fill(); } }
-  const open = e.state === 'lunge' || e.state === 'grab' ? 1 : 0.4;   // pincers
-  ctx.strokeStyle = hit ? '#fff2d8' : '#d8b878'; ctx.lineWidth = 1.8;
-  ctx.beginPath(); ctx.moveTo(9, -7); ctx.quadraticCurveTo(15, -10 - 3 * open, 16, -5); ctx.moveTo(9, -4); ctx.quadraticCurveTo(15, -1 + 3 * open, 16, -4); ctx.stroke();
-  ctx.restore();
-}
-function drawWisp(e, pass) {
-  const cx = e.x + e.w / 2, cy = e.y + e.h / 2, tele = e.state === 'tele', el = e.elite, spin = e.t * (tele ? 4 : 1.2);
-  if (pass === 'glow') {
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, tele ? 18 : 12); g.addColorStop(0, tele ? 'rgba(240,250,255,.95)' : 'rgba(170,225,255,.7)'); g.addColorStop(1, 'rgba(120,200,255,0)');
-    const op = ctx.globalCompositeOperation; ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(cx - 20, cy - 20, 40, 40); ctx.globalCompositeOperation = op;
-    ctx.fillStyle = tele ? '#ffffff' : '#bfe8ff'; ctx.beginPath(); ctx.ellipse(cx - 2.2 + e.dir, cy, 1.1, 1.6, 0, 0, 7); ctx.ellipse(cx + 2.2 + e.dir, cy, 1.1, 1.6, 0, 0, 7); ctx.fill();
-    return;
-  }
-  ctx.save(); ctx.translate(cx, cy);
-  const n = el ? 8 : 6, R = el ? 11 : 9;
-  ctx.fillStyle = e.flash > 0 ? 'rgba(230,245,255,.75)' : 'rgba(120,180,215,.45)'; ctx.strokeStyle = e.flash > 0 ? '#ffffff' : 'rgba(210,240,255,.8)'; ctx.lineWidth = 1.1;
-  for (let i = 0; i < n; i++) {                   // a ring of ice spikes turning slowly
-    const rr = mulberry(((e.seed || 1) * 31 + i) * 7907 | 0), a = spin + i / n * Math.PI * 2 + (rr() - 0.5) * 0.3, L = R * (0.75 + rr() * 0.5) + (i % 2 ? 0 : 4) + (tele ? 2 : 0);
-    ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.22) * 4, Math.sin(a - 0.22) * 4); ctx.lineTo(Math.cos(a) * L, Math.sin(a) * L); ctx.lineTo(Math.cos(a + 0.22) * 4, Math.sin(a + 0.22) * 4); ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
-  ctx.fillStyle = '#16324a'; lumpy(ctx, 0, 0, 5.4, 4.8, (e.seed || 1) + 11, 0.2, 6, 0); ctx.fill(); ctx.stroke();
-  ctx.restore();
-}
-function drawBloat(e, pass) {
-  const cx = e.x + e.w / 2, cy = e.y + e.h / 2, sw = clamp(e.swell, 0, 1), r = 7 + sw * 6, d = e.dir || 1, el = e.elite;
-  if (pass === 'glow') {
-    ctx.fillStyle = sw > 0.6 ? '#ff9070' : '#9fffd0';
-    ctx.beginPath(); ctx.ellipse(cx + d * r * 0.45 - 2, cy - r * 0.25, 1.4, 1.8, 0, 0, 7); ctx.ellipse(cx + d * r * 0.45 + 2, cy - r * 0.25, 1.4, 1.8, 0, 0, 7); ctx.fill();
-    ctx.globalAlpha = 0.5 + 0.4 * Math.sin(e.t * 3 + e.seed);                 // bioluminescent spots
-    for (const [ox, oy] of [[-0.5, 0.2], [0, 0.55], [-0.15, -0.5]]) { ctx.beginPath(); ctx.arc(cx + ox * r * d, cy + oy * r, 1, 0, 7); ctx.fill(); }
-    ctx.globalAlpha = 1;
-    if (sw > 0.6) { const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r + 12); g.addColorStop(0, `rgba(255,90,60,${0.35 * (sw - 0.6) / 0.4})`); g.addColorStop(1, 'rgba(255,90,60,0)'); const op = ctx.globalCompositeOperation; ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(cx - r - 12, cy - r - 12, (r + 12) * 2, (r + 12) * 2); ctx.globalCompositeOperation = op; }
-    return;
-  }
-  const wob = Math.sin(e.t * 5) * 0.6, red = Math.round(18 + sw * 70), body = e.flash > 0 ? '#5a8a78' : `rgb(${red},${Math.round(56 - sw * 20)},${Math.round(44 - sw * 14)})`;
-  ctx.save(); ctx.translate(cx, cy);
-  ctx.strokeStyle = e.flash > 0 ? '#eafff4' : el ? 'rgba(200,120,90,.8)' : 'rgba(110,200,150,.7)'; ctx.lineWidth = 1.2;
-  const n = el ? 14 : 10, sl = 2 + sw * 5;        // spines grow as it swells
-  const rs = mulberry(((e.seed || 1) * 104729) | 0);
-  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + 0.2 + (rs() - 0.5) * 0.35, L = sl * (0.55 + rs() * 0.9), bend = (rs() - 0.5) * 0.4; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9); ctx.lineTo(Math.cos(a + bend) * (r + L), Math.sin(a + bend) * (r + L)); ctx.stroke(); }
-  ctx.fillStyle = body; ctx.save(); ctx.scale(d, 1); lumpy(ctx, -r * 0.06, 0, r * 1.06 + wob, r - wob, (e.seed || 1) + 3, 0.1, 8, e.t); ctx.restore(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = body; ctx.beginPath(); ctx.moveTo(-d * r, 0); ctx.lineTo(-d * (r + 6), -4 + Math.sin(e.t * 9) * 2); ctx.lineTo(-d * (r + 6), 4 + Math.sin(e.t * 9) * 2); ctx.closePath(); ctx.fill(); ctx.stroke();   // tail
-  ctx.restore();
-}
-// An irregular closed outline: seeded bumps so no two creatures share a perfect circle; t makes it breathe.
-function lumpy(c, cx, cy, rx, ry, seed, amt, n = 9, t = 0) {
-  const r = mulberry((seed * 7919) | 0), pts = [];
-  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + r() * 0.4, k = 1 + (r() - 0.5) * 2 * amt + Math.sin(t * 2.3 + i * 1.7) * amt * 0.35; pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]); }
-  c.beginPath(); const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], m0 = mid(pts[n - 1], pts[0]); c.moveTo(m0[0], m0[1]);
-  for (let i = 0; i < n; i++) { const m = mid(pts[i], pts[(i + 1) % n]); c.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]); }
-  c.closePath();
-}
 function sizedDraw(e, fn) {             // draw at the enemy's size, scaled about where it stands (or its centre, for flyers)
   if (!e.sz || e.sz === 1) return fn(e);
   const fly = e.type === 'wing' || e.type === 'wisp' || e.type === 'bloat', ax = e.x + e.w / 2, ay = fly ? e.y + e.h / 2 : e.type === 'drip' && e.state !== 'crawl' ? e.y : e.y + e.h;
@@ -3547,7 +3382,7 @@ function murk(e, pass) {
     slit(c, hx + 3.6, hy - 0.8, 1.9, w ? 0.5 : 0.9, -0.25, w ? '#ffb070' : '#e0d6ff');
     slit(c, hx + 0.9, hy - 0.2, 1.1, w ? 0.35 : 0.6, -0.1, w ? '#ff9050' : '#b8a8f0');
     if (w) { c.strokeStyle = '#ff9a4a'; c.lineWidth = 1; c.beginPath(); c.moveTo(hx + 2, hy + 3.2); c.quadraticCurveTo(hx + 5, hy + 4, hx + 7.2, hy + 2.4); c.stroke(); glowAt(c, hx + 5, hy + 3, 7, 'rgba(255,140,60,.4)'); }
-    c.globalAlpha = 0.5 + 0.3 * Math.sin(t * 3 + e.seed);
+    c.globalAlpha = 0.25 + 0.15 * Math.sin(t * 3 + e.seed);
     for (const [px, r] of [[-9, 0.7], [-5.5, 1], [-1.5, 0.6]]) { c.fillStyle = '#9a86ff'; c.beginPath(); c.arc(xh + px + 4, -3.5 - (px > -6 ? 1 : 0), r, 0, TAU); c.fill(); }
     c.globalAlpha = 1; c.restore(); return;
   }
@@ -3623,7 +3458,7 @@ function drip(e, pass) {
     const col = tr ? 'rgba(255,170,100,' : 'rgba(190,170,255,';
     c.strokeStyle = col + (0.55 + 0.3 * Math.sin(t * 3)) + ')'; c.lineWidth = 1.2; c.beginPath();         // a curled inner organ
     c.moveTo(-2.5, by + bh * 0.55); c.quadraticCurveTo(-2.5, by + bh * 0.2, 0, by + bh * 0.25); c.quadraticCurveTo(2.5, by + bh * 0.3, 1.5, by + bh * 0.6); c.quadraticCurveTo(0.5, by + bh * 0.75, -0.5, by + bh * 0.55); c.stroke();
-    glowAt(c, 0, by + bh * 0.45, tr ? 10 : 7, col + (tr ? '.4)' : '.25)'));
+    if (tr) glowAt(c, 0, by + bh * 0.45, 10, col + '.4)');
     if (crawl) { slit(c, 2.5 * (e.dir || 1) - 2, by + bh * 0.3, 1, 0.6, 0, '#e0d6ff'); slit(c, 2.5 * (e.dir || 1) + 2, by + bh * 0.3, 1, 0.6, 0, '#e0d6ff'); }
     c.restore(); return;
   }
@@ -3701,7 +3536,7 @@ function crawler(e, pass) {
 function wisp(e, pass) {
   const c = ctx, x = e.x + e.w / 2, y = e.y + e.h / 2, tele = e.state === 'tele', el = e.elite, t = e.t || 0;
   if (pass === 'glow') {
-    glowAt(c, x, y, tele ? 18 : 12, tele ? 'rgba(240,250,255,.9)' : 'rgba(170,225,255,.6)');
+    glowAt(c, x, y, tele ? 18 : 9, tele ? 'rgba(240,250,255,.9)' : 'rgba(170,225,255,.3)');
     slit(c, x + 1.6 + (e.dir || 1), y - 0.4, 1.2, 0.7, 0.2, tele ? '#ffffff' : '#d8f2ff'); slit(c, x - 1.6 + (e.dir || 1), y - 0.2, 0.8, 0.5, -0.2, tele ? '#ffffff' : '#bfe8ff');
     return;
   }
@@ -4004,11 +3839,11 @@ function render() {
   if (state !== 'dying' && P._lx) glow(P._lx, P._ly, P.beamOn ? 50 : 60, `rgba(255,190,90,${P.burnout ? 0.1 : 0.22})`);
   drawRims(lights);
   drawWaylight(); drawLineFx(); drawBossGlow(); drawSlash();
-  for (const b of beacons) if (b.lit) glow((b.x + 0.5) * TILE, b.gy * TILE - 40, 70, `rgba(255,170,70,${0.3 * b.glow})`);
-  glow((CRY.x + 0.5) * TILE, (CRY.y + 0.5) * TILE, 50, `rgba(140,220,255,${0.1 + 0.4 * crystal.charge})`);
+  for (const b of beacons) if (b.lit) glow((b.x + 0.5) * TILE, b.gy * TILE - 40, 60, `rgba(255,170,70,${0.18 * b.glow})`);
+  glow((CRY.x + 0.5) * TILE, (CRY.y + 0.5) * TILE, 50, `rgba(140,220,255,${0.03 + 0.42 * crystal.charge})`);
   if (beam.pts.length > 1) { ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,200,110,.14)'; ctx.lineWidth = 22; strokePts(ctx, beam.pts); }
   // Water surface shimmer so pits read in the dark
-  ctx.strokeStyle = 'rgba(111,214,208,.35)'; ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(111,214,208,.2)'; ctx.lineWidth = 1.2;
   forVisibleTiles((x, y) => {
     if (tileAt(x, y) !== '~' || tileAt(x, y - 1) === '~') return;
     ctx.beginPath(); for (let i = 0; i <= 8; i++) { const wx = x * TILE + i * 4, wy = y * TILE + 4 + Math.sin(time * 2.4 + wx * 0.08) * 1.6; i ? ctx.lineTo(wx, wy) : ctx.moveTo(wx, wy); } ctx.stroke();
@@ -4016,7 +3851,7 @@ function render() {
   for (const l of lamps) {
     const fx = (l.x + 0.5) * TILE;
     if (l.glow > 0.01) {
-      glow(fx, lampFY(l) + 2, 46, `rgba(255,170,70,${0.35 * l.glow})`);
+      glow(fx, lampFY(l) + 2, 40, `rgba(255,170,70,${0.22 * l.glow})`);
       if (l.charges > 0) { ctx.save(); ctx.translate(fx, l.gy * TILE - 2); ctx.scale(1, 0.22); glow(0, 0, T.lampRadius, `rgba(255,180,90,${0.22 * l.glow})`); ctx.restore(); }
     }
   }
@@ -4187,12 +4022,12 @@ function drawPrompts() {
   for (const m of mirrors) { const d = Math.hypot((m.x + 0.5) * TILE - pcx, (m.y + 0.5) * TILE - pcy); if (d < bd) { bd = d; best = m; } }
   if (best) prompt((best.x + 0.5) * TILE, best.y * TILE - 8, 'E  Turn');
 }
-const spores = Array.from({ length: 50 }, () => ({ x: Math.random() * VW, y: Math.random() * VH, s: rnd(0.6, 1.8), p: Math.random() * 6 }));
+const spores = Array.from({ length: 18 }, () => ({ x: Math.random() * VW, y: Math.random() * VH, s: rnd(0.6, 1.8), p: Math.random() * 6 }));
 function drawSpores() {
   ctx.globalCompositeOperation = 'lighter';
   for (const s of spores) {
     const x = ((s.x - cam.x * 0.6 * s.s / 1.8) % VW + VW) % VW, y = ((s.y - time * 6 * s.s - cam.y * 0.4) % VH + VH) % VH;
-    ctx.fillStyle = `rgba(111,214,208,${0.12 + 0.1 * Math.sin(time * 1.5 + s.p)})`;
+    ctx.fillStyle = `rgba(111,214,208,${0.05 + 0.05 * Math.sin(time * 1.5 + s.p)})`;
     ctx.beginPath(); ctx.arc(x + Math.sin(time + s.p) * 6, y, s.s, 0, 7); ctx.fill();
   }
   ctx.globalCompositeOperation = 'source-over';
@@ -4272,7 +4107,7 @@ function drawLog() {
 }
 const CONTROLS = [
   ['Move', '← →  /  A D'], ['Aim up / down', '↑ ↓  /  W S'], ['Jump (hold = higher)', 'Space / Z / K'],
-  ['Lantern beam (hold)', 'X / J   — aim with ↑ ↓ ← →'], ['Read / turn mirror', 'E / C'], ['Flashstep (once found)', 'Shift / L'], ['Prism colour (once found)', 'Q / U'], ['Lightline (once found)', 'F / I'], ['Light Blade form (once found)', 'V / Y'], ['Ember Shell (once found)', 'R / O'],
+  ['Lantern beam (hold)', 'X / J  (aim with ↑ ↓ ← →)'], ['Read / turn mirror', 'E / C'], ['Flashstep (once found)', 'Shift / L'], ['Prism colour (once found)', 'Q / U'], ['Lightline (once found)', 'F / I'], ['Light Blade form (once found)', 'V / Y'], ['Ember Shell (once found)', 'R / O'],
   ['Pause', 'Esc / P'], ['Feel tuning panel', 'T'], ['Map editor', 'M'], ['Touch', 'left stick move · right stick aim & hold light'],
 ];
 // Entering a region: the keeper's pen writes its name in the margin, underlines it, and marks its danger in flames.
@@ -4280,7 +4115,7 @@ function drawAreaNote(x, y) {
   const k = areaCard.t, a = clamp(Math.min(k / 0.3, (3.4 - k) / 0.9), 0, 1), name = areaCard.name;
   ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'left';
   ctx.font = `italic 15px ${FONT}`; ctx.fillStyle = 'rgba(233,220,184,.6)';
-  ctx.fillText(areaCard.first ? 'newly charted —' : 'returning to —', x, y - 30);
+  ctx.fillText(areaCard.first ? 'newly charted' : 'returning to', x, y - 30);
   ctx.font = `italic 28px ${FONT}`; const w = ctx.measureText(name).width, wp = clamp((k - 0.15) / 0.9, 0, 1) * w;
   ctx.save(); ctx.beginPath(); ctx.rect(x - 4, y - 34, wp + 6, 46); ctx.clip();
   ctx.fillStyle = '#efe2c0'; ctx.fillText(name, x, y); ctx.restore();
@@ -4318,7 +4153,7 @@ function drawTitle() {
   ctx.globalCompositeOperation = 'source-over';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f2c46d'; ctx.font = `bold 84px ${FONT}`; ctx.fillText('LUMEN', VW / 2, 180);
-  ctx.fillStyle = '#9fb6c0'; ctx.font = `italic 20px ${FONT}`; ctx.fillText('The Sunken Coast — prototype', VW / 2, 214);
+  ctx.fillStyle = '#9fb6c0'; ctx.font = `italic 20px ${FONT}`; ctx.fillText('The Sunken Coast · prototype', VW / 2, 214);
   drawControls(VW / 2, 270);
   const a = 0.55 + 0.45 * Math.sin(time * 3);
   ctx.textAlign = 'center'; ctx.fillStyle = `rgba(242,196,109,${a})`; ctx.font = `18px ${FONT}`; ctx.fillText('Press Enter, Jump, or tap to begin', VW / 2, 488);
@@ -4571,7 +4406,7 @@ function drawReveal() {
   // title card
   const a1 = ease((t - 0.9) / 0.5);
   ctx.globalAlpha = a1; ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(233,220,184,.7)'; ctx.font = `italic 14px ${FONT}`; ctx.fillText(`— ${UPG_KINDS[r.k].head} —`, cx, 292);
+  ctx.fillStyle = 'rgba(233,220,184,.7)'; ctx.font = `italic 14px ${FONT}`; ctx.fillText(UPG_KINDS[r.k].head, cx, 292);
   ctx.fillStyle = '#f2c46d'; ctx.font = `bold ${34 + 6 * (1 - a1)}px ${FONT}`; ctx.fillText(r.u.name.toUpperCase().split('').join(' '), cx, 334);
   ctx.fillStyle = '#e3d8bd'; ctx.font = `16px ${FONT}`;
   ctx.fillText(UPG_KINDS[r.k].desc, cx, 364);
