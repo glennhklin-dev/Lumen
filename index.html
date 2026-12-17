@@ -202,6 +202,7 @@ const TDEF = [
   {k:'dashCooldown', v:0.35, min:0,   max:2,    s:0.05, l:'Flashstep cooldown (s)'},
   {k:'updraftMult',  v:0.88, min:0.4, max:1.2,  s:0.02, l:'Updraft height (× jump)'},
   {k:'updraftCost',  v:10,   min:0,   max:50,   s:1,    l:'Updraft oil cost'},
+  {k:'turnTime',     v:0.13, min:0,   max:0.5,  s:0.01, l:'Turnaround time (s)'},
   {k:'lampPush',     v:200,  min:40,  max:800,  s:10,   l:'Lamp pushes foes out (px/s)'},
   {k:'lineRange',    v:360,  min:160, max:600,  s:10,   l:'Lightline reach'},
   {k:'lineSpeed',    v:900,  min:300, max:1600, s:20,   l:'Lightline speed'},
@@ -227,7 +228,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.33.1';
+const VERSION = '0.34.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -1416,6 +1417,7 @@ function tickPlayer(dt) {
   const p = P;
   p.anim += dt;
   p.sx += (1 - p.sx) * Math.min(1, dt * 14); p.sy += (1 - p.sy) * Math.min(1, dt * 14);
+  p.fv = approach(p.fv ?? p.facing, p.facing, T.turnTime > 0 ? dt * 2 / T.turnTime : 9);
   p.inv -= dt; p.hurtLock -= dt; p.dropT -= dt; p.maskLost -= dt; p.pogoCD -= dt; if (p.chill > 0) p.chill -= dt;
 
   if (p.hazard > 0) {
@@ -2340,7 +2342,7 @@ function drawBoss(e) {
     if (e.open) { ctx.globalCompositeOperation = 'lighter'; const k = 0.7 + 0.3 * Math.sin(time * 8); ctx.fillStyle = `rgba(170,255,150,${0.6 * k})`; ctx.beginPath(); ctx.ellipse(0, 2, e.w * 0.3, e.h * 0.32, 0, 0, 7); ctx.fill(); }
     else { ctx.strokeStyle = 'rgba(160,120,190,.6)'; ctx.lineWidth = 1; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(i * 6, -e.h / 2 + 3); ctx.lineTo(i * 4, e.h / 2 - 3); ctx.stroke(); } }
   } else if (e.kind === 'roc') {
-    const d = e.dir || 1, perch = e.state === 'perch', flap = perch ? 0.2 : Math.sin(e.t * (e.state === 'gust' ? 18 : 8));
+    const d = turnK(e), perch = e.state === 'perch', flap = perch ? 0.2 : Math.sin(e.t * (e.state === 'gust' ? 18 : 8));
     ctx.scale(d, 1);
     ctx.fillStyle = hit ? '#ffffff' : '#140e22'; ctx.strokeStyle = 'rgba(190,150,255,.55)'; ctx.lineWidth = 1.2;
     for (const s of [-1, 1]) {                         // wings
@@ -2374,7 +2376,7 @@ function drawBoss(e) {
       ctx.fillStyle = hit ? '#3a4a70' : '#04060c'; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.fill();
       if (i % 6 === 0) { ctx.strokeStyle = col; ctx.globalAlpha = 0.25; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(q.x, q.y, r - 2, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
     }
-    ctx.translate(cx, cy); ctx.scale(e.dir || 1, 1);
+    ctx.translate(cx, cy); ctx.scale(turnK(e), 1);
     ctx.fillStyle = hit ? '#3a4a70' : '#04060c'; ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.globalAlpha = 1;
     ctx.beginPath(); ctx.moveTo(-14, -13); ctx.quadraticCurveTo(14, -16, 26, -2); ctx.lineTo(10, 3); ctx.lineTo(24, 6); ctx.quadraticCurveTo(10, 15, -14, 13); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
     ctx.strokeStyle = '#04060c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(8, -12); ctx.quadraticCurveTo(14, -30, 24, -28); ctx.stroke();   // the lure's stalk
@@ -3074,9 +3076,11 @@ function drawPlayer() {
   const p = P;
   if (p.hazard > 0 && p.hazard > 0.35 && p.hazard < 0.6) return;
   if (p.inv > 0 && p.hurtLock <= 0 && Math.floor(p.inv * 18) % 2 === 0) ctx.globalAlpha = 0.45;
-  const fx = p.x + p.w / 2, fy = p.y + p.h, f = p.facing;
+  // Turning is a quick swivel, not a snap: the body narrows to its edge and opens out the other way.
+  const fv = p.fv ?? p.facing, tk = Math.max(0.2, Math.abs(fv)), f = fv < 0 ? -1 : 1;
+  const fx = p.x + p.w / 2, fy = p.y + p.h;
   const run = p.grounded ? Math.sin(p.anim * 16) * clamp(Math.abs(p.vx) / T.runSpeed, 0, 1) : 0;
-  ctx.save(); ctx.translate(fx, fy); ctx.scale(p.sx, p.sy);
+  ctx.save(); ctx.translate(fx, fy); ctx.scale(p.sx * tk, p.sy * (1 + 0.06 * (1 - tk)));
   // cloak
   const sway = clamp(-p.vx / 60, -4, 4), lift = p.grounded ? 0 : clamp(p.vy / 160, -3, 3);
   { const cg = ctx.createLinearGradient(-f * 11, 0, f * 11, 0); cg.addColorStop(0, '#0e1b2e'); cg.addColorStop(0.55, '#1c3150'); cg.addColorStop(1, '#2e4d74'); ctx.fillStyle = cg; }
@@ -3100,7 +3104,7 @@ function drawPlayer() {
   ctx.restore();
   // lantern (outside scale so it swings independently)
   const la = Math.sin(p.anim * 6) * 0.15 * (p.grounded ? clamp(Math.abs(p.vx) / T.runSpeed, 0, 1) : 0.4) - clamp(p.vx / 900, -0.4, 0.4);
-  let hx = fx + f * 11, hy = fy - 16 * p.sy;
+  let hx = fx + fv * 11, hy = fy - 16 * p.sy;
   let lx = hx + Math.sin(la) * 8, ly = hy + Math.cos(la) * 8;
   if (p.beamOn && p.beamO) { hx = fx + Math.cos(p.beamAng) * 5; hy = fy - 16; lx = p.beamO.x; ly = p.beamO.y - 5; }
   ctx.strokeStyle = '#6b5a3a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(lx, ly); ctx.stroke();
@@ -3404,8 +3408,21 @@ function sizedDraw(e, fn) {             // draw at the enemy's size, scaled abou
   const fly = e.type === 'wing' || e.type === 'wisp' || e.type === 'bloat', ax = e.x + e.w / 2, ay = fly ? e.y + e.h / 2 : e.type === 'drip' && e.state !== 'crawl' ? e.y : e.y + e.h;
   ctx.save(); ctx.translate(ax, ay); ctx.scale(e.sz, e.sz); ctx.translate(-ax, -ay); fn(e); ctx.restore();
 }
+// Smoothed facing for drawing: creatures swivel round rather than flipping in a frame.
+function turnTick(e) {
+  const dt = Math.min(0.05, time - (e._ft ?? time)); e._ft = time;
+  const tgt = (e.dir || 1) < 0 ? -1 : 1; e.fv = approach(e.fv ?? tgt, tgt, T.turnTime > 0 ? dt * 1.6 / T.turnTime : 9);
+}
+const turnK = e => { const fv = e.fv ?? (e.dir || 1); return (fv < 0 ? -1 : 1) * Math.max(0.2, Math.abs(fv)); };
+function turnDraw(e, fn) {
+  if (e.boss) return sizedDraw(e, fn);
+  const k = Math.abs(turnK(e)), d0 = e.dir, ax = e.x + e.w / 2, ay = e.y + e.h / 2;
+  e.dir = turnK(e) < 0 ? -1 : 1;
+  ctx.save(); ctx.translate(ax, ay); ctx.scale(k, 1 + 0.06 * (1 - k)); ctx.translate(-ax, -ay); sizedDraw(e, fn); ctx.restore();
+  e.dir = d0;
+}
 function drawEnemy(e) {
-  sizedDraw(e, drawEnemyBody);
+  turnTick(e); turnDraw(e, drawEnemyBody);
   if (e.hue) {                                                    // a shell of coloured light
     const cx = e.x + e.w / 2, cy = e.y + e.h / 2, r = Math.max(e.w, e.h) * 0.75 + 4, pul = 0.5 + 0.5 * Math.sin(time * 4 + e.seed);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -3425,7 +3442,7 @@ function drawEnemyBody(e) {
   else if (e.type === 'wisp') drawWisp(e, pass);
   else if (e.type === 'bloat') drawBloat(e, pass);
 }
-function drawEnemyEyes(e) { sizedDraw(e, drawEnemyGlow); }
+function drawEnemyEyes(e) { turnDraw(e, drawEnemyGlow); }
 function drawEnemyGlow(e) {
   if (e.boss) return;
   const pass = 'glow'; const st = { t: e.t, dir: e.dir, flash: e.flash, wind: e.wind, spitT: e.spitT, elite: e.elite, state: e.state, vx: e.vx, vy: e.vy, grounded: e.grounded, charge: e.charge, chargeWind: e.chargeWind, time, pass };
