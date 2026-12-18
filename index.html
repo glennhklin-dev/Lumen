@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.43.2';
+const VERSION = '0.43.3';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -4294,7 +4294,7 @@ function drawTitle() {
   drawVersion();
 }
 function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (customActive ? '  ·  custom map' : '') + (lowMem ? '  ·  low-memory mode' + (state === 'pause' ? ' (G: off)' : '') : '') + (gpuResets ? '  ·  resets ' + gpuResets + ' (' + buildResets + ' near terrain builds)' : ''), VW - 14, VH - 14);
-  if (state === 'pause' && resetLog.length) { ctx.font = `12px ${FONT}`; ctx.fillStyle = 'rgba(159,182,192,.5)';
+  if ((state === 'pause' || state === 'title') && resetLog.length) { ctx.font = `12px ${FONT}`; ctx.fillStyle = 'rgba(159,182,192,.5)';
     ctx.textAlign = 'left';
     resetLog.slice(-2).reverse().forEach((r, i) => ctx.fillText(`reset v${r.v} at ${r.x},${r.y} ${r.a} (${r.w})`, 14, VH - 14 - i * 15)); } }
 function drawTravel() {
