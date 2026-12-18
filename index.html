@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.43.1';
+const VERSION = '0.43.2';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -2808,6 +2808,15 @@ function dropChunk(key) { const ch = chunkCache.get(key); if (!ch) return; chunk
 function takeChunkCv() { const n = CK * chunkQ(), c = chunkPool.pop(); if (!c) return watchCv(mkCv(n, n)); c.width = n; c.height = n; return c; }   // setting the size clears it and resets its drawing state
 /* GPU memory pressure (seen on Chromebooks) can make the browser drop canvas contexts: the screen flashes black and every
    cached chunk comes back blank, leaving only lit edges. When a context is lost, the chunk cache is flushed once it is restored. */
+// Where each lost context happened, kept across reloads (a browser crash included) and shown on the pause screen.
+const RESETLOG_KEY = 'lumen.resets';
+let resetLog = (() => { try { return JSON.parse(localStorage.getItem(RESETLOG_KEY) || '[]'); } catch (e) { return []; } })();
+function logReset(nearBuild) {
+  const tx = P ? Math.floor((P.x + P.w / 2) / TILE) : -1, ty = P ? Math.floor((P.y + P.h / 2) / TILE) : -1, a = P ? areaAt(tx, ty) : null;
+  const what = [nearBuild && 'terrain', areaCard && 'area card', boss && 'boss', P && P.beamOn && 'beam'].filter(Boolean).join('+') || 'other';
+  resetLog.push({ v: VERSION, x: tx, y: ty, a: a ? a.name : '-', w: what }); resetLog = resetLog.slice(-6);
+  try { localStorage.setItem(RESETLOG_KEY, JSON.stringify(resetLog)); } catch (e) {}
+}
 let chunksStale = false, gpuResets = 0, buildResets = 0, buildingChunk = false, lastBuildAt = -1e9;
 // Chunks are built on CPU-backed canvases (willReadFrequently keeps a canvas off the GPU): thousands of small paths per chunk
 // were drawn on the GPU, and on some Chromebooks that crashed the graphics driver (a black flash) each time new terrain came
@@ -2819,7 +2828,7 @@ const LOWMEM_KEY = 'lumen.lowmem';
 let lowMem = (() => { try { return localStorage.getItem(LOWMEM_KEY) === '1'; } catch (e) { return false; } })();
 const chunkQ = () => lowMem ? 0.5 : 1;
 function setLowMem(on) { lowMem = on; try { on ? localStorage.setItem(LOWMEM_KEY, '1') : localStorage.removeItem(LOWMEM_KEY); } catch (e) {} chunksStale = true; resize(); }
-function watchCv(c) { c.addEventListener('contextlost', () => { chunksStale = true; gpuResets++; if (buildingChunk || performance.now() - lastBuildAt < 250) buildResets++; if (!lowMem) setLowMem(true); }); c.addEventListener('contextrestored', () => { chunksStale = true; }); return c; }
+function watchCv(c) { c.addEventListener('contextlost', () => { chunksStale = true; gpuResets++; const nearBuild = buildingChunk || performance.now() - lastBuildAt < 250; if (nearBuild) buildResets++; logReset(nearBuild); if (!lowMem) setLowMem(true); }); c.addEventListener('contextrestored', () => { chunksStale = true; }); return c; }
 function flushChunks() { chunksStale = false; chunkCv = null; for (const k of [...chunkCache.keys()]) dropChunk(k); vignetteCv = null; chartDirty = true; }
 function prerenderLevel() { for (const k of [...chunkCache.keys()]) dropChunk(k); }
 /* Depth: every chunk is built in layers on a canvas with a 1-tile margin (so shading and shadows run on across chunk seams):
@@ -4284,7 +4293,10 @@ function drawTitle() {
   ctx.fillStyle = 'rgba(159,182,192,.45)'; ctx.font = `13px ${FONT}`; ctx.fillText(customActive ? 'Playing your custom map  ·  M to edit' : 'Controls are on the pause screen', VW / 2, 514);
   drawVersion();
 }
-function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (customActive ? '  ·  custom map' : '') + (lowMem ? '  ·  low-memory mode' + (state === 'pause' ? ' (G: off)' : '') : '') + (gpuResets ? '  ·  resets ' + gpuResets + ' (' + buildResets + ' near terrain builds)' : ''), VW - 14, VH - 14); }
+function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (customActive ? '  ·  custom map' : '') + (lowMem ? '  ·  low-memory mode' + (state === 'pause' ? ' (G: off)' : '') : '') + (gpuResets ? '  ·  resets ' + gpuResets + ' (' + buildResets + ' near terrain builds)' : ''), VW - 14, VH - 14);
+  if (state === 'pause' && resetLog.length) { ctx.font = `12px ${FONT}`; ctx.fillStyle = 'rgba(159,182,192,.5)';
+    ctx.textAlign = 'left';
+    resetLog.slice(-2).reverse().forEach((r, i) => ctx.fillText(`reset v${r.v} at ${r.x},${r.y} ${r.a} (${r.w})`, 14, VH - 14 - i * 15)); } }
 function drawTravel() {
   ctx.fillStyle = 'rgba(1,3,8,.55)'; ctx.fillRect(0, 0, VW, VH);
   const ts = travel.ts = Math.min(uiScale, 1);          // the two panels span the screen: never enlarge them past it
