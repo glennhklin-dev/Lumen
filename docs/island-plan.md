@@ -48,7 +48,7 @@ Decided 2026-12-18. This replaces the cave world with an archipelago at night.
 
 ## Phases
 
-1. Engine: area maps of their own size (`W`/`H` per area), exits between areas, per-area saved state (seen tiles, lamps, beacons, enemies), area-aware chart; night sky, moon, sea and horizon backdrop; open-sky terrain art (no back wall outdoors, grass and rock edges). First area: the main island shore, roughed in. The old cave world stays reachable as a temporary legacy area so bosses and abilities stay testable.
+1. (Done in v0.48.0, except an archipelago overview on the chart: the chart shows the current zone.) Engine: area maps of their own size (`W`/`H` per area), exits between areas, per-area saved state (seen tiles, lamps, beacons, enemies), area-aware chart; night sky, moon, sea and horizon backdrop; open-sky terrain art (no back wall outdoors, grass and rock edges). First area: the main island shore, roughed in. The old cave world stays reachable as a temporary legacy area so bosses and abilities stay testable.
 2. Islets roughed in, with bridges, sea paths and boats; bosses moved to surface arenas.
 3. Open-order progression, `tools/check-progression.js` made area-aware, lore, one flask per area.
 4. The lighthouse climb, Dark Lens and Night Tide, the ending.

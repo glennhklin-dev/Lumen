@@ -223,6 +223,7 @@ const TDEF = [
   {k:'flareCost',    v:40,   min:0,   max:100,  s:5,    l:'Signal flare (ride from anywhere) oil cost'},
   {g:'Light'},
   {k:'lanternRadius',v:150,  min:80,  max:300,  s:5,    l:'Lantern radius (px)'},
+  {k:'moonlight',    v:0.32, min:0,   max:0.9,  s:0.01, l:'Moonlight (open sky lifts the dark)'},
   {k:'darkness',     v:0.79, min:0.5, max:1,    s:0.01, l:'Darkness opacity'},
 ];
 const T = {};
@@ -237,7 +238,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.47.0';
+const VERSION = '0.48.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -363,10 +364,10 @@ function pollPad() {
    Driftwood Shore (main band, floor row 40) → optional Wreck Heights above →
    mirror hall → drop into the Glasswater Caverns → climb the Lamp Tower.
    ===================================================================== */
-const W = 400, H = 200;
+let W = 400, H = 200;   // the current zone's size: set by loadMap (the old caves are 400×200)
 const IW = 268, IH = 132, SX = 66, SY = 34;   // the inner world (coast + first regions) is built IW×IH, then placed at (SX, SY)
 const OX = 64, OY = 40;   // where the original coast sits inside the inner world
-let grid, DOOR = null;
+let grid, DOOR = null, SKY = false, SEA_ROW = 0, skyTop = null, PASS_DEF = [], LIGHTHOUSE = null;
 function buildOfficialGrid() {
   grid = []; for (let y = 0; y < H; y++) grid.push(new Array(W).fill('#'));
   const R = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) grid[y][x] = c; };
@@ -435,6 +436,52 @@ function officialMap() {
   addOuterRegions(big, m);
   m.rows = big.map(r => r.join(''));
   return clone(m);
+}
+/* The main island (phase 1 of the archipelago, docs/island-plan.md): a wide strip under the night sky.
+   Terraces climb from the west beach through the old ruins and the Fog Wood to the dark lighthouse on the peak;
+   a chasm only Flashstep crosses drops to the sea before the east landing and its pier. The old caves open in the west hill. */
+const ISLE_W = 260, ISLE_H = 70, ISLE_SEA = 56, ISLE_CAVE = { x: 42, gy: 51 };
+function islandMap() {
+  const w = ISLE_W, h = ISLE_H, g = Array.from({ length: h }, () => new Array(w).fill('.'));
+  const R = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (y >= 0 && y < h && x >= 0 && x < w) g[y][x] = c; };
+  // ground: [first column, surface row]; under the surface is rock, open columns below sea level fill with sea
+  const TER = [[0, 66], [11, 56], [24, 55], [34, 53], [38, 51], [48, 52], [52, 50], [68, 48], [76, 46], [84, 44], [96, 42], [104, 39], [114, 37], [122, 34],
+    [132, 32], [142, 29], [150, 27], [176, 28], [181, 66], [188, 28], [196, 30], [200, 32], [206, 35], [212, 38], [217, 41], [221, 44], [225, 47], [229, 50], [232, 53], [236, 55], [240, 66]];
+  for (let x = 0; x < w; x++) {
+    let top = 66; for (const [x0, r] of TER) if (x >= x0) top = r;
+    for (let y = 0; y < h; y++) g[y][x] = y >= top ? '#' : y >= ISLE_SEA ? '~' : '.';
+  }
+  R(56, 47, 63, 47, '#'); R(56, 48, 56, 49, 'R'); R(63, 48, 63, 49, '#');   // a low ruin you climb over; its door is a red seal
+  R(110, 33, 112, 33, '#'); R(128, 29, 130, 29, '#');                     // ledges in the wood
+  R(240, 55, 252, 55, '=');                                                // the pier: old planks, seen only in the lantern's light
+  const m = {
+    v: 1, w, h, sky: true, sea: ISLE_SEA, rows: g.map(r => r.join('')), spawn: { x: 14, gy: 56 },
+    beacons: [{ x: 18, gy: 56 }, { x: 100, gy: 42 }, { x: 237, gy: 55 }],
+    lamps: [{ x: 53, gy: 50 }, { x: 146, gy: 29 }],
+    pools: [], tanks: [], mirrors: [], upgrades: [], tides: [], bosses: [], hooks: [],
+    enemies: [{ t: 'murk', x: 31, y: 55 }, { t: 'wing', x: 72, y: 42 }, { t: 'murk', x: 89, y: 44 }, { t: 'murk', x: 126, y: 34 }, { t: 'wing', x: 140, y: 24 }, { t: 'murk', x: 205, y: 32 }],
+    lore: [
+      { x: 22, gy: 56, title: "Keeper's Log: Landfall",
+        text: "Rowed ashore at dusk with two casks of oil and a crate of wicks.\nThe tower on the peak has not burned in years. From the water it is only a shape against the stars.\nA light's reach is set by the curve of the sea: from fifty metres up, a lamp clears the horizon for about twenty-five kilometres. That is why we build them on hills." },
+      { x: 60, gy: 50, title: 'Scratched in the Ruin',
+        text: "Things the dark does not like:\n1. Fire.\n2. A lamp kept clean.\n3. Red glass. Sailors read a red light as port, the left side of a channel coming in. We put it on doors no one should open by accident." },
+      { x: 157, gy: 27, title: "Keeper's Log: The Lens",
+        text: "The lens up there is a Fresnel: rings of glass that bend the light of one flame into a beam seen far out to sea. Augustin Fresnel designed it in 1822.\nIt is dark now. Five lamps fed it once. I counted the sockets twice." },
+    ],
+    passages: [
+      { x: ISLE_CAVE.x, gy: ISLE_CAVE.gy, to: 'caves', label: 'Enter the old caves', kind: 'cave' },
+      { x: 251, gy: 55, to: null, label: 'Take the boat', kind: 'boat', msg: 'The boat is sound, but the islets are not charted yet.' },
+    ],
+    lighthouse: { x: 162, gy: 27 },
+    areas: [
+      { name: 'Landfall Beach', x0: 0, x1: 47, y0: 0, y1: h - 1, theme: 'isle', tier: 1 },
+      { name: 'The Old Ruins', x0: 48, x1: 75, y0: 0, y1: h - 1, theme: 'isle', tier: 1 },
+      { name: 'Fog Wood', x0: 76, x1: 141, y0: 0, y1: h - 1, theme: 'wood', tier: 1 },
+      { name: 'Lighthouse Rise', x0: 142, x1: 187, y0: 0, y1: h - 1, theme: 'isle', tier: 1 },
+      { name: 'East Landing', x0: 188, x1: w - 1, y0: 0, y1: h - 1, theme: 'isle', tier: 1 },
+    ],
+  };
+  return m;
 }
 function shiftMap(m, dx, dy) {
   const mv = o => { if (!o) return; o.x += dx; if ('y' in o) o.y += dy; if ('gy' in o) o.gy += dy; };
@@ -687,10 +734,13 @@ function customMap() { try { const m = JSON.parse(localStorage.getItem(MAP_KEY) 
 // The game always starts on the official map; a saved editor map is played only after leaving the editor (for that session).
 function currentMap() { return (customActive && customMap()) || OFFICIAL; }
 function loadMap(m) {
+  W = m.w || 400; H = m.h || 200; SKY = !!m.sky; SEA_ROW = m.sea || 0;
   grid = [];
   for (let y = 0; y < H; y++) { const row = (m.rows[y] || '').padEnd(W, '#').slice(0, W).split(''); grid.push(row.map(c => '#.~=GDSIRBF'.includes(c) ? c : c === 'w' ? '.' : '#')); }
-  for (let x = 0; x < W; x++) { grid[0][x] = grid[H - 1][x] = '#'; }
-  for (let y = 0; y < H; y++) { grid[y][0] = grid[y][W - 1] = '#'; }
+  for (let x = 0; x < W; x++) { if (!SKY) grid[0][x] = '#'; grid[H - 1][x] = '#'; }   // an open-sky zone has no roof and no side walls
+  if (!SKY) for (let y = 0; y < H; y++) { grid[y][0] = grid[y][W - 1] = '#'; }
+  PASS_DEF = clone(m.passages || []); LIGHTHOUSE = m.lighthouse ? { ...m.lighthouse } : null;
+  calcSkyTop();
   SPAWN = { x: m.spawn.x * TILE + 7, y: m.spawn.gy * TILE - 28 };
   BEACON_DEF = clone(m.beacons || []); LAMP_DEF = clone(m.lamps || []); POOL_DEF = clone(m.pools || []);
   ENEMY_DEF = clone(m.enemies || []); LORE = clone(m.lore || []); UPG_DEF = clone(m.upgrades || []);
@@ -704,7 +754,10 @@ function loadMap(m) {
     DOOR.x0 = Math.min(DOOR.x0, x); DOOR.x1 = Math.max(DOOR.x1, x); DOOR.y0 = Math.min(DOOR.y0, y); DOOR.y1 = Math.max(DOOR.y1, y);
   }
 }
-const tileAt = (x, y) => (x < 0 || x >= W || y < 0 || y >= H) ? '#' : grid[y][x];
+const tileAt = (x, y) => (x < 0 || x >= W || y >= H) ? '#' : y < 0 ? (SKY ? '.' : '#') : grid[y][x];
+// Open sky: in each column, the air above the first tile that isn't air. The moon lifts the dark there.
+function calcSkyTop() { skyTop = null; if (!SKY) return; skyTop = new Int16Array(W); for (let x = 0; x < W; x++) { let y = 0; while (y < H && grid[y][x] === '.') y++; skyTop[x] = y; } }
+const openSky = (x, y) => SKY && x >= 0 && x < W && y < skyTop[x];
 const isSolid = (x, y) => { const c = tileAt(x, y); return c === '#' || c === 'D' || c === 'G' || c === 'w' || c === 'I' || c === 'R' || c === 'B' || c === 'X'; };
 const blocksLight = (x, y) => { const c = tileAt(x, y); return c === '#' || c === 'D' || c === 'G' || c === 'I' || c === 'R' || c === 'B'; };
 /* Water glass: tanks bend the lantern's light. A prism tank turns it toward its base; a lens bowl
@@ -1082,25 +1135,63 @@ function drawPoolEyes() {
   }
 }
 function newGame() {
-  loadMap(currentMap());
-  hidden = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (grid[y][x] === '=') hidden.push({ x, y, a: 0, lit: false });
+  if (boss) endBoss(false);
+  ZST = {}; zoneId = 'isle'; loadMap(zoneMap(zoneId));
   upgrades = freshUpgrades(); syncAbilityUI();
-  P = newPlayer(); logOpen = null; areaName = ''; areaCard = null; visited = new Set(); seen = new Uint8Array(W * H); chartDirty = true; tideClock = 0; tideState = 'low'; seenTide = false; if (boss) endBoss(false); bossesDown = new Set(); waypin = null; wayPath = null; travel = null; travelFx = null;
-  buildGlass(); upgs = UPG_DEF.map((u, i) => ({ ...u, i, px: (u.x + 0.5) * TILE, py: u.gy * TILE - 14, free: !u.sealed && !u.boss, vy: 0 }));
-  beacons = BEACON_DEF.map(d => ({ x: d.x, gy: d.gy, lit: false, final: !!d.final, glow: 0, near: false }));
-  nameBeacons();
-  resetEnemies(); resetLamps(); embers = [];
-  upgrades = freshUpgrades(); syncAbilityUI();
-  mirrors = MIRROR_DEF.map(m => ({ ...m, ang: m.d === '/' ? -Math.PI / 4 : Math.PI / 4 }));
+  P = newPlayer(); logOpen = null; areaName = ''; areaCard = null; visited = new Set(); tideClock = 0; tideState = 'low'; seenTide = false; bossesDown = new Set(); waypin = null; wayPath = null; travel = null; travelFx = null;
+  initZone();
   particles = []; toasts = [];
-  crystal = { charge: 0 }; door = { open: false, t: 0, opening: false };
   checkpoint = { x: SPAWN.x, y: SPAWN.y };
   stats = { time: 0, falls: 0, deaths: 0, kills: 0 };
   beam = { pts: [], hit: false };
   prerenderLevel();
   snapCam();
 }
+
+/* =====================================================================
+   Zones: the archipelago is several maps, each its own size (the island, and for now the old caves).
+   Leaving a zone keeps its state (tiles, lamps, beacons, pickups, what you have charted); enemies reset on return.
+   ===================================================================== */
+const ZONES = {};
+let zoneId = 'isle', ZST = {};
+function zoneMap(id) {
+  if (id !== 'caves') return ZONES[id];
+  const m = currentMap();                 // the old caves, or the editor's map of them; a way back up is always added
+  return { ...m, passages: [...(m.passages || []), { x: m.spawn.x - 1, gy: m.spawn.gy, to: 'isle', tx: ISLE_CAVE.x, tgy: ISLE_CAVE.gy, label: 'Climb out to the island', kind: 'up' }] };
+}
+function initZone() {                     // fresh state for the zone just loaded
+  hidden = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (grid[y][x] === '=') hidden.push({ x, y, a: 0, lit: false });
+  seen = new Uint8Array(W * H); chartDirty = true;
+  buildGlass(); upgs = UPG_DEF.map((u, i) => ({ ...u, i: zoneId + ':' + i, px: (u.x + 0.5) * TILE, py: u.gy * TILE - 14, free: !u.sealed && !u.boss, vy: 0 }));
+  beacons = BEACON_DEF.map(d => ({ x: d.x, gy: d.gy, lit: false, final: !!d.final, glow: 0, near: false }));
+  nameBeacons();
+  resetEnemies(); resetLamps(); embers = [];
+  mirrors = MIRROR_DEF.map(m => ({ ...m, ang: m.d === '/' ? -Math.PI / 4 : Math.PI / 4 }));
+  crystal = { charge: 0 }; door = { open: false, t: 0, opening: false };
+}
+function goZone(id, tx, tgy) {
+  if (boss || !ZONES[id] && id !== 'caves') return;
+  ZST[zoneId] = { grid, DOOR, hidden, seen, tanks, seals, upgs, beacons, lamps, embers, mirrors, crystal, door };
+  zoneId = id; loadMap(zoneMap(id));
+  const s = ZST[id];
+  if (s) { ({ grid, DOOR, hidden, seen, tanks, seals, upgs, beacons, lamps, embers, mirrors, crystal, door } = s); resetEnemies(); }
+  else initZone();
+  const x = tx != null ? tx : Math.floor(SPAWN.x / TILE), gy = tgy != null ? tgy : Math.round((SPAWN.y + 28) / TILE);
+  P.x = x * TILE + 7; P.y = gy * TILE - P.h; P.vx = P.vy = 0; P.line = null; P.beamOn = false; P.lastSafe = { x: P.x, y: P.y };
+  checkpoint = { x: P.x, y: P.y };
+  particles = []; globs = []; toasts = []; waypin = null; wayPath = null; travel = null; travelFx = null; logOpen = null;
+  areaName = ''; areaCard = null; bgCol = null; chartCv = null; chartDirty = true;
+  flushChunks(); snapCam(); fade = 1;
+}
+const passageNear = () => { const pcx = P.x + P.w / 2, pcy = P.y + P.h / 2; return PASS_DEF.find(q => Math.abs((q.x + 0.5) * TILE - pcx) < 34 && Math.abs((q.gy - 0.5) * TILE - pcy) < 44); };
+function usePassage(q) {
+  if (!q.to) { toast(q.msg || 'Not yet.', 2.6); return; }
+  if (boss) return;
+  goZone(q.to, q.tx, q.tgy);
+}
+// How far the lighthouse has come back to life. Placeholder: one lamp per fallen boss (kept behind this one hook so it can change).
+const lighthouseProgress = () => Math.min(5, bossesDown.size);
 
 /* =====================================================================
    Physics
@@ -2677,8 +2768,9 @@ function tick(dt) {
   // Interact: read lore stones or turn mirrors
   if (take('interact')) {
     const lore = LORE.find(l => Math.abs((l.x + 0.5) * TILE - pcx) < 40 && Math.abs((l.gy - 0.5) * TILE - pcy) < 50);
-    const hub = beacons.find(b => b.lit && b.near);
+    const hub = beacons.find(b => b.lit && b.near), pass = !lore && passageNear();
     if (lore) { logOpen = lore; clearPressed(); }
+    else if (pass) { usePassage(pass); clearPressed(); }
     else if (hub && beacons.filter(b => b.lit).length > 1 && !boss) {
       const list = beacons.map((b, i) => i).filter(i => beacons[i].lit);
       travel = { list, sel: Math.max(0, list.indexOf(beacons.indexOf(hub))), from: beacons.indexOf(hub), hu: false, hd: false };
@@ -2810,6 +2902,9 @@ const THEMES = {
   abyss: { deep: ['#03070c', '#040810'], fill: ['#07101a', '#08131f'], crack: 'rgba(0,0,0,.6)', side: 'rgba(40,80,140,.3)', topA: '60,100,170', top: '#4a70b0', blade: '#2a4a80', blades: 2, bladeH: 16,
            sky: ['#040a14', '#02060c', '#010205'], hills: ['#06101c', '#040b15'], tower: 0, bg: 'shard', ceil: 1 },
 };
+THEMES.isle = { deep: ['#0a1416', '#0b1618'], fill: ['#152320', '#182824'], crack: 'rgba(2,8,6,.5)', side: 'rgba(110,150,130,.28)', topA: '110,150,110', top: '#6f9a6a', blade: '#4f7a55', blades: 3, bladeH: 10,
+  sky: ['#0b1530', '#08102a', '#050a1a'], hills: ['#0c1a22', '#0a151c'], tower: 0, bg: 'rock' };
+THEMES.wood = { ...THEMES.isle, fill: ['#12201a', '#15251e'], topA: '90,140,100', top: '#5a8a5e', blade: '#3f6e4a', blades: 4, bladeH: 17 };
 const themeAt = (tx, ty) => { const a = areaAt(tx, ty); return THEMES[(a && a.theme) || 'shore'] || THEMES.shore; };
 const CHUNK = 16, CHUNK_KEEP = 32;      // chunks are drawn on first sight and the least recently used are dropped
 let chunkCache = new Map();
@@ -2876,6 +2971,7 @@ function getChunk(cx, cy) {
     const x = X0 + tx - B, y = Y0 + ty - B, wc = themeWall(themeAt(clamp(x, 0, W - 1), clamp(y, 0, H - 1))), e = ty * EN + tx;
     wcol[e * 3] = wc[0]; wcol[e * 3 + 1] = wc[1]; wcol[e * 3 + 2] = wc[2];
     if (rock(x, y)) { enc[e] = 1; continue; }
+    if (openSky(x, y) || (SKY && y < 0)) { enc[e] = 0; continue; }             // no back wall under the open sky
     let up = 0; while (up < 18 && !rock(x, y - up - 1)) up++;
     let sd = 0; while (sd < 12 && !rock(x - sd - 1, y) && !rock(x + sd + 1, y)) sd++;
     enc[ty * EN + tx] = clamp(Math.max((18 - up) / 9, (12 - sd) / 8 * (up < 18 ? 1 : 0.4)), 0, 1);
@@ -3015,6 +3111,7 @@ const farHills = []; { const r = mulberry(3); for (let i = 0; i < 80; i++) farHi
 const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 let bgCol = null, bgCv = null;
 function drawBackground(c = ctx) {
+  if (SKY) { drawNightSky(c); return; }
   const th = themeAt(Math.floor((cam.x + VW / 2) / TILE), Math.floor((cam.y + VH / 2) / TILE));
   const want = [...th.sky, ...th.hills].map(hexRGB).concat([[th.tower * 255, 0, 0]]);
   if (!bgCol) bgCol = want.map(c => c.slice());
@@ -3032,6 +3129,108 @@ function drawBackground(c = ctx) {
     c.fillStyle = '#16334f'; c.fillRect(lx - 9, ly + 26, 18, 12); c.globalAlpha = 1;
   }
   drawBgLayers(c, th, rgb, depth);
+}
+/* The night sky over an open-sky zone. Before the darkness: the sky, the far islets on the horizon and the sea.
+   After it (drawSkyLights): the stars and the moon, only where the column above the ground is open sky. */
+const NSTARS = (() => { const r = mulberry(91); return Array.from({ length: 260 }, () => ({ u: r(), v: r(), b: r(), t: r() * 6 })); })();
+const skyHorizon = () => SEA_ROW * TILE - cam.y;
+const moonPos = () => { const hy = skyHorizon(); return { x: 690 - cam.x * 0.02, y: 70 + clamp((hy - 300) * 0.05, 0, 80), r: 26 }; };
+const FAR_ISLETS = [
+  { x: 90, kind: 'stacks' }, { x: 560, kind: 'shelf' }, { x: 1120, kind: 'caldera' },
+];
+function drawNightSky(c) {
+  const hy = skyHorizon(), top = Math.min(0, hy - 900);
+  let g = c.createLinearGradient(0, top, 0, hy);
+  g.addColorStop(0, '#02050d'); g.addColorStop(0.55, '#081129'); g.addColorStop(0.9, '#132447'); g.addColorStop(1, '#1d3158');
+  c.fillStyle = g; c.fillRect(0, 0, VW, clamp(hy, 0, VH));
+  const mp = moonPos(), mg = c.createRadialGradient(mp.x, mp.y, 0, mp.x, mp.y, 220);
+  mg.addColorStop(0, 'rgba(150,170,220,.22)'); mg.addColorStop(1, 'rgba(150,170,220,0)'); c.fillStyle = mg; c.fillRect(mp.x - 220, mp.y - 220, 440, 440);
+  if (hy > -20 && hy < VH + 120) {                  // the other islands, small on the horizon
+    for (const f of FAR_ISLETS) {
+      const x = f.x - cam.x * 0.06; if (x < -200 || x > VW + 200) continue;
+      c.fillStyle = '#0b1526';
+      if (f.kind === 'stacks') for (const [dx, w, h] of [[-50, 16, 40], [-22, 22, 58], [8, 12, 30], [34, 18, 46], [62, 10, 22]]) { c.beginPath(); c.moveTo(x + dx - w / 2, hy); c.lineTo(x + dx - w * 0.3, hy - h); c.lineTo(x + dx + w * 0.25, hy - h * 0.92); c.lineTo(x + dx + w / 2, hy); c.fill(); }
+      else if (f.kind === 'shelf') { c.fillStyle = '#16243a'; c.beginPath(); c.moveTo(x - 130, hy); c.lineTo(x - 110, hy - 12); c.lineTo(x + 90, hy - 16); c.lineTo(x + 130, hy); c.fill(); }
+      else { c.beginPath(); c.moveTo(x - 140, hy); c.lineTo(x - 40, hy - 62); c.lineTo(x - 14, hy - 56); c.lineTo(x + 10, hy - 64); c.lineTo(x + 140, hy); c.fill();
+        const eg = c.createRadialGradient(x - 2, hy - 64, 0, x - 2, hy - 64, 60); eg.addColorStop(0, 'rgba(255,110,40,.35)'); eg.addColorStop(1, 'rgba(255,110,40,0)'); c.fillStyle = eg; c.fillRect(x - 62, hy - 126, 124, 124); }
+    }
+  }
+  if (hy < VH) {                                    // the open sea below the horizon, with the moon's path on it
+    g = c.createLinearGradient(0, hy, 0, VH); g.addColorStop(0, '#16294a'); g.addColorStop(1, '#060d1b');
+    c.fillStyle = g; c.fillRect(0, Math.max(0, hy), VW, VH - Math.max(0, hy));
+    c.fillStyle = 'rgba(190,205,240,.22)';
+    for (let i = 0; i < 16; i++) { const y = hy + 4 + i * 6, w = 30 + bhash(i, 3) * 50 + Math.sin(time * 1.3 + i) * 8; if (y > 0 && y < VH) c.fillRect(mp.x - w / 2 + (bhash(i, 5) - 0.5) * 30, y, w, 1.5); }
+  }
+}
+function drawSkyLights() {
+  const hy = skyHorizon(), sky = (sx, sy) => { const tx = Math.floor((sx + cam.x) / TILE), ty = Math.floor((sy + cam.y) / TILE); return tx >= 0 && tx < W && ty < skyTop[tx]; };
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const base = hy * 0.15 + 260, span = VW + 400;
+  for (const st of NSTARS) {
+    const sx = ((st.u * span - cam.x * 0.015) % span + span) % span - 200, sy = base - st.v * 900;
+    if (sx < 0 || sx > VW || sy < 0 || sy > hy - 6 || !sky(sx, sy)) continue;
+    const a = (0.18 + st.b * 0.55) * (0.75 + 0.25 * Math.sin(time * (1 + st.b * 2) + st.t)) * clamp((hy - sy) / 140, 0.2, 1);
+    ctx.fillStyle = `rgba(225,232,255,${a})`; const z = st.b > 0.93 ? 2 : 1; ctx.fillRect(sx, sy, z, z);
+  }
+  const mp = moonPos();
+  if (sky(mp.x, mp.y)) {
+    const mg = ctx.createRadialGradient(mp.x, mp.y, 0, mp.x, mp.y, 90); mg.addColorStop(0, 'rgba(150,170,220,.16)'); mg.addColorStop(1, 'rgba(150,170,220,0)');
+    ctx.fillStyle = mg; ctx.fillRect(mp.x - 90, mp.y - 90, 180, 180);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.beginPath(); ctx.rect(mp.x - 40, mp.y - 40, 80, 80); ctx.arc(mp.x + mp.r * 0.5, mp.y - mp.r * 0.22, mp.r * 0.92, 0, 7); ctx.clip('evenodd');   // a thin moon: little light
+    ctx.fillStyle = '#cfd8ea'; ctx.beginPath(); ctx.arc(mp.x, mp.y, mp.r, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+/* Phase 1 props of the island: the dark lighthouse on the peak, and the passages between zones. */
+function drawLighthouse() {
+  const L = LIGHTHOUSE; if (!L) return;
+  const bx = (L.x + 0.5) * TILE, by = L.gy * TILE, Ht = 300, c = ctx;
+  if (!inView(bx, by - 180, 260)) return;
+  const hw = y => 30 - 11 * (by - y) / Ht;
+  let g = c.createLinearGradient(bx - 30, 0, bx + 30, 0); g.addColorStop(0, '#55534d'); g.addColorStop(0.45, '#3e3d3a'); g.addColorStop(1, '#17191e');
+  c.fillStyle = g; c.beginPath(); c.moveTo(bx - 30, by); c.lineTo(bx + 30, by); c.lineTo(bx + 19, by - Ht); c.lineTo(bx - 19, by - Ht); c.fill();
+  c.fillStyle = 'rgba(62,24,22,.9)';
+  for (const [y0, y1] of [[by - 112, by - 92], [by - 214, by - 196]]) { c.beginPath(); c.moveTo(bx - hw(y0), y0); c.lineTo(bx + hw(y0), y0); c.lineTo(bx + hw(y1), y1); c.lineTo(bx - hw(y1), y1); c.fill(); }
+  c.fillStyle = '#0a0d14'; c.beginPath(); c.moveTo(bx - 9, by); c.lineTo(bx - 9, by - 22); c.arc(bx, by - 22, 9, Math.PI, 0); c.lineTo(bx + 9, by); c.fill();   // the door
+  c.fillStyle = '#141820'; c.fillRect(bx - 4, by - 160, 8, 12); c.fillRect(bx - 3, by - 250, 6, 10);   // slit windows
+  c.fillStyle = '#23262e'; c.fillRect(bx - 29, by - Ht - 6, 58, 7);                                   // gallery
+  c.strokeStyle = '#3a3e48'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(bx - 28, by - Ht - 18); c.lineTo(bx + 28, by - Ht - 18);
+  for (let i = -28; i <= 28; i += 8) { c.moveTo(bx + i, by - Ht - 18); c.lineTo(bx + i, by - Ht - 6); } c.stroke();
+  c.fillStyle = '#0c1220'; c.fillRect(bx - 17, by - Ht - 48, 34, 42);                                  // the lamp room's dark glass
+  c.strokeStyle = '#2c303a'; c.lineWidth = 2; c.beginPath(); for (const i of [-17, -6, 6, 17]) { c.moveTo(bx + i, by - Ht - 48); c.lineTo(bx + i, by - Ht - 6); } c.stroke();
+  c.fillStyle = '#23262e'; c.beginPath(); c.moveTo(bx - 22, by - Ht - 48); c.quadraticCurveTo(bx, by - Ht - 76, bx + 22, by - Ht - 48); c.fill();
+  c.fillRect(bx - 1.5, by - Ht - 86, 3, 16);
+  const lit = lighthouseProgress();
+  for (let i = 0; i < 5; i++) { c.fillStyle = i < lit ? '#f6d27a' : '#262a34'; c.beginPath(); c.arc(bx - 12 + i * 6, by - Ht - 24, 2.4, 0, 7); c.fill(); }
+}
+function drawLighthouseGlow() {
+  const L = LIGHTHOUSE, lit = L ? lighthouseProgress() : 0; if (!lit) return;
+  const bx = (L.x + 0.5) * TILE, y = L.gy * TILE - 324; if (!inView(bx, y, 120)) return;
+  glow(bx, y, 30 + lit * 14, `rgba(255,200,110,${0.12 + lit * 0.06})`);
+}
+function drawPassages() {
+  for (const q of PASS_DEF) {
+    const bx = (q.x + 0.5) * TILE, by = q.gy * TILE; if (!inView(bx, by - 30, 120)) continue;
+    if (q.kind === 'cave') {                       // a stone doorway over steps going down
+      const g = ctx.createLinearGradient(0, by - 44, 0, by); g.addColorStop(0, '#05070b'); g.addColorStop(1, '#000');
+      ctx.fillStyle = g; ctx.fillRect(bx - 15, by - 42, 30, 42);
+      ctx.fillStyle = '#4b4f52'; ctx.fillRect(bx - 21, by - 44, 7, 44); ctx.fillRect(bx + 14, by - 44, 7, 44); ctx.fillRect(bx - 25, by - 51, 50, 8);
+      ctx.fillStyle = '#6b6f70'; ctx.fillRect(bx - 25, by - 51, 50, 2);
+      ctx.fillStyle = '#1a1d22'; for (let i = 0; i < 3; i++) ctx.fillRect(bx - 13 + i * 2, by - 10 - i * 9, 26 - i * 4, 3);
+    } else if (q.kind === 'boat') {                // a rowboat tied off the end of the pier
+      const x = bx + 46, y = SEA_ROW * TILE + 2 + Math.sin(time * 1.4) * 2;
+      ctx.fillStyle = '#3b2b1c'; ctx.beginPath(); ctx.moveTo(x - 34, y - 10); ctx.lineTo(x + 34, y - 12); ctx.quadraticCurveTo(x + 26, y + 8, x + 8, y + 8); ctx.lineTo(x - 18, y + 8); ctx.quadraticCurveTo(x - 30, y + 4, x - 34, y - 10); ctx.fill();
+      ctx.fillStyle = '#5a432b'; ctx.fillRect(x - 32, y - 12, 64, 3);
+      ctx.strokeStyle = '#6b5434'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 6, y - 10); ctx.lineTo(x + 22, y - 26); ctx.stroke();
+      ctx.strokeStyle = 'rgba(160,140,110,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 34, y - 9); ctx.quadraticCurveTo(x - 44, y + 2, bx + 10, by - 2); ctx.stroke();
+    }
+  }
+}
+function drawPassageGlow() {
+  for (const q of PASS_DEF) { if (q.kind !== 'up') continue; const bx = (q.x + 0.5) * TILE, by = q.gy * TILE; if (!inView(bx, by - 100, 160)) continue;
+    const g = ctx.createLinearGradient(0, by - 220, 0, by); g.addColorStop(0, 'rgba(160,185,230,0)'); g.addColorStop(1, 'rgba(160,185,230,.16)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(bx - 10, by - 220); ctx.lineTo(bx + 10, by - 220); ctx.lineTo(bx + 26, by); ctx.lineTo(bx - 26, by); ctx.fill(); }
 }
 /* Parallax: four silhouette layers, each farther one veiled in more haze, with region-shaped skylines
    (spires, glowcaps, kelp, columns, crystal shards), a ceiling of stalactites in caves and slow shafts of light. */
@@ -3945,7 +4144,7 @@ function render() {
     // build one chunk of the ring just outside the view per quiet frame, so walking never waits on a new one
     if (chunkCache.size === had) outer: for (let cy = Math.max(0, y0 - 1); cy <= Math.min(Math.ceil(H / CHUNK) - 1, y1 + 1); cy++) for (let cx = Math.max(0, x0 - 1); cx <= Math.min(Math.ceil(W / CHUNK) - 1, x1 + 1); cx++)
       if (!chunkCache.has(cy * 1000 + cx)) { getChunk(cx, cy); break outer; } }
-  drawProps(); drawHooks(); drawGlobs();
+  drawProps(); drawPassages(); drawLighthouse(); drawHooks(); drawGlobs();
   for (const e of enemies) if (!e.dead && !e.boss && eView(e) && e.type !== 'wing' && e.type !== 'wisp' && e.type !== 'drip') groundShadow(e.x + e.w / 2, e.y + e.h, Math.max(14, e.w * 0.75));
   if (state !== 'dying') groundShadow(P.x + P.w / 2, P.y + P.h, 17);
   for (const e of enemies) if (!e.dead && eView(e)) drawEnemy(e);
@@ -3966,6 +4165,11 @@ function render() {
   dctx.fillStyle = `rgba(2,6,14,${T.darkness})`; dctx.fillRect(0, 0, VW, VH);
   dctx.globalCompositeOperation = 'destination-out';
   dctx.translate(ox, oy);
+  if (SKY) {                                        // moonlight: the open sky (and whatever stands in it) is less dark than rock and sea
+    dctx.fillStyle = `rgba(0,0,0,${T.moonlight})`;
+    const x0 = Math.max(0, Math.floor(cam.x / TILE) - 1), x1 = Math.min(W - 1, Math.ceil((cam.x + VW) / TILE) + 1), y0 = cam.y - 40;
+    for (let x = x0; x <= x1; x++) { const top = Math.min(skyTop[x] * TILE, cam.y + VH + 40); if (top > y0) dctx.fillRect(x * TILE, y0, TILE, top - y0); }
+  }
   for (const l of lights) {
     if (l.x + l.r < cam.x - 40 || l.x - l.r > cam.x + VW + 40 || l.y + l.r < cam.y - 40 || l.y - l.r > cam.y + VH + 40) continue;
     const g = dctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r);
@@ -3996,6 +4200,7 @@ function render() {
   ctx.drawImage(dark, 0, 0, canvas.width, canvas.height);
   ctx.setTransform(rs, 0, 0, rs, 0, 0);
   }
+  if (SKY) drawSkyLights();
 
   // Additive glow pass
   ctx.save(); ctx.translate(ox, oy);
@@ -4003,7 +4208,7 @@ function render() {
   {
   if (state !== 'dying' && P._lx) glow(P._lx, P._ly, P.beamOn ? 50 : 60, `rgba(255,190,90,${P.burnout ? 0.1 : 0.22})`);
   drawRims(lights);
-  drawWaylight(); drawLineFx(); drawBossGlow(); drawSlash();
+  drawWaylight(); drawLineFx(); drawBossGlow(); drawSlash(); drawLighthouseGlow(); drawPassageGlow();
   for (const b of beacons) if (b.lit && inView((b.x + 0.5) * TILE, b.gy * TILE, 100)) glow((b.x + 0.5) * TILE, b.gy * TILE - 40, 60, `rgba(255,170,70,${0.18 * b.glow})`);
   glow((CRY.x + 0.5) * TILE, (CRY.y + 0.5) * TILE, 50, `rgba(140,220,255,${0.03 + 0.42 * crystal.charge})`);
   if (beam.pts.length > 1) { ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,200,110,.14)'; ctx.lineWidth = 22; strokePts(ctx, beam.pts); }
@@ -4185,6 +4390,7 @@ function drawPrompts() {
   const lore = LORE.find(l => Math.abs((l.x + 0.5) * TILE - pcx) < 40 && Math.abs((l.gy - 0.5) * TILE - pcy) < 50);
   if (lore && logOpen) return;
   if (lore) { prompt((lore.x + 0.5) * TILE, lore.gy * TILE - 48, 'E  Read'); return; }
+  const pass = passageNear(); if (pass) { prompt((pass.x + 0.5) * TILE, pass.gy * TILE - 56, 'E  ' + pass.label); return; }
   let best = null, bd = 2.7 * TILE;
   for (const m of mirrors) { const d = Math.hypot((m.x + 0.5) * TILE - pcx, (m.y + 0.5) * TILE - pcy); if (d < bd) { bd = d; best = m; } }
   if (best) prompt((best.x + 0.5) * TILE, best.y * TILE - 8, 'E  Turn');
@@ -4398,7 +4604,7 @@ function drawPause() {
 }
 // The chart: one pixel per tile for everything the lantern has lit, framed around (fx, fy) in tiles
 let chartCv = null;
-const CHART_COL = { shore: [70, 120, 140], dunes: [170, 140, 90], ice: [140, 190, 215], deep: [60, 140, 100], grove: [130, 90, 180], spire: [160, 150, 185], ember: [200, 100, 60], vault: [110, 140, 140], abyss: [70, 100, 170] };
+const CHART_COL = { shore: [70, 120, 140], dunes: [170, 140, 90], ice: [140, 190, 215], deep: [60, 140, 100], grove: [130, 90, 180], spire: [160, 150, 185], ember: [200, 100, 60], vault: [110, 140, 140], abyss: [70, 100, 170], isle: [90, 130, 100], wood: [70, 120, 85] };
 function buildChart() {
   if (chartCv && !chartDirty) return;
   if (!chartCv) { chartCv = document.createElement('canvas'); chartCv.width = W; chartCv.height = H; }
@@ -4736,15 +4942,17 @@ function edLoad(m) {
 }
 // ---------- open / close
 function enterEditor() {
+  const inCaves = state !== 'title' && P && zoneId === 'caves';
+  W = OFFICIAL.w || 400; H = OFFICIAL.h || 200;              // the editor edits the old caves map
   if (!ed.map) edLoad(customMap() || OFFICIAL);
-  const fx = state === 'title' || !P ? ed.map.spawn.x * TILE : P.x, fy = state === 'title' || !P ? ed.map.spawn.gy * TILE : P.y;
+  const fx = !inCaves ? ed.map.spawn.x * TILE : P.x, fy = !inCaves ? ed.map.spawn.gy * TILE : P.y;
   ed.cx = fx - VW / 2 / ed.zoom; ed.cy = fy - VH / 2 / ed.zoom;
   state = 'edit'; edEl.hidden = false; canvas.style.cursor = 'crosshair'; edBuildOpts();
   edSay(customMap() ? 'Editing your map.' : 'Editing a copy of the official map.');
 }
 function exitEditor(atCursor) {
   edSaveNow(); edEl.hidden = true; canvas.style.cursor = ''; customActive = !!customMap();
-  newGame(); state = 'play'; fade = 1; clearPressed();
+  newGame(); goZone('caves'); state = 'play'; fade = 1; clearPressed();
   if (atCursor && ed.hover) {
     const { x, y } = ed.hover; let gy = y; while (gy < H - 1 && !isSolid(x, gy)) gy++;
     P.x = x * TILE + 7; P.y = gy * TILE - P.h; P.lastSafe = { x: P.x, y: P.y }; checkpoint = { x: P.x, y: P.y }; snapCam();
@@ -5027,11 +5235,11 @@ function drawEditor() {
   ctx.fillStyle = '#d9e6ea'; ctx.font = '12px system-ui'; ctx.textAlign = 'right';
   ctx.fillText(`${toolName}   ·   tile ${ed.hover ? ed.hover.x + ', ' + ed.hover.y : '-'}   ·   zoom ${Math.round(z * 100)}%   ·   M play   F play here`, VW - 12, VH - 9);
 }
-OFFICIAL = officialMap();
+OFFICIAL = officialMap(); ZONES.isle = islandMap();
 try { const raw = localStorage.getItem(MAP_KEY);                 // an editor map from an older official map: set it aside
   if (raw && !customMap()) { localStorage.setItem(MAP_OLD_KEY, raw); localStorage.removeItem(MAP_KEY); }
 } catch (e) {}
-window.__lumen = { hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame };
+window.__lumen = { hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, get zone() { return zoneId; } };
 })();
 </script>
 </body>
