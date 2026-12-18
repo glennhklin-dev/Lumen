@@ -240,7 +240,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.49.0';
+const VERSION = '0.50.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -478,7 +478,8 @@ function buildIsle(S) {
   };
   if (S.arena) { const A = stampArena(g, S.arena.id, S.arena.x, S.arena.floor, S.arena); m.bosses.push(A.boss); m.upgrades.push(...A.ups); }
   if (S.carve) S.carve(R);
-  R(S.dock.p0, 55, S.dock.p1, 55, '=');                                    // the pier: old planks, seen only in the lantern's light
+  R(S.dock.p0, 55, S.dock.p1, 55, '=');
+  if (S.after) S.after(m);                                    // the pier: old planks, seen only in the lantern's light
   m.rows = g.map(r => r.join(''));
   return m;
 }
@@ -491,6 +492,7 @@ const ISLES = {
     carve: R => {
       R(56, 47, 63, 47, '#'); R(56, 48, 56, 49, 'R'); R(63, 48, 63, 49, '#');   // a low ruin you climb over; its door is a red seal
       for (let i = 0, y = 55; y >= 31; y -= 3, i++) R(i % 2 ? 183 : 181, y, i % 2 ? 184 : 182, y, '#');   // zigzag ledges out of the sea, back to the west side
+      for (let i = 0, y = 43; y >= 25; y -= 3, i++) { R(i % 2 ? 77 : 81, y, i % 2 ? 79 : 83, y, '#'); R(i % 2 ? 114 : 110, y, i % 2 ? 116 : 112, y, '#'); }   // old branches up to the arch: the fight below is optional
     },
     beacons: [{ x: 18, gy: 56 }, { x: 72, gy: 48 }, { x: 237, gy: 55 }],
     lamps: [{ x: 53, gy: 50 }, { x: 80, gy: 46 }, { x: 147, gy: 29 }],
@@ -503,6 +505,8 @@ const ISLES = {
         text: "Things the dark does not like:\n1. Fire.\n2. A lamp kept clean.\n3. Red glass. Sailors read a red light as port, the left side of a channel coming in. We put it on doors no one should open by accident." },
       { x: 157, gy: 27, title: "Keeper's Log: The Lens",
         text: "The lens up there is a Fresnel: rings of glass that bend the light of one flame into a beam seen far out to sea. Augustin Fresnel designed it in 1822.\nIt is dark now. Five lamps fed it once. I counted the sockets twice." },
+      { x: 234, gy: 53, title: 'A Memory',
+        text: "My mother kept this light for thirty years. She said the worst nights were never the storms. They were the fog, when the beam goes nowhere and you sound the horn instead, over and over, until morning." },
     ],
     lighthouse: { x: 162, gy: 27 },
     areas: [
@@ -517,46 +521,59 @@ const ISLES = {
     name: 'Gale Stacks', w: 200, dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
     ground: [[0, 66], [10, 56], [20, 54], [28, 52], [36, 50], [140, 50], [146, 52], [149, 54], [151, 66], [156, 52], [159, 66], [164, 49], [167, 66], [172, 46], [175, 66]],
     arena: { id: 'roc', x: 60, floor: 50 },                                   // the Gale Roc's nest ground, walled by old stone
+    carve: R => { R(38, 47, 44, 47, '#'); R(38, 48, 38, 49, 'B'); R(44, 48, 44, 49, '#'); },   // a store hut, its door a blue seal
     beacons: [{ x: 22, gy: 54 }], lamps: [{ x: 48, gy: 50 }],
-    enemies: [{ t: 'wing', x: 30, y: 44 }, { t: 'murk', x: 44, y: 50 }, { t: 'wisp', x: 40, y: 42 }, { t: 'shell', x: 144, y: 50 }, { t: 'wing', x: 162, y: 42 }],
-    upgrades: [{ x: 173, gy: 46, kind: 'mask', amt: 1, name: 'Gale Wick' }],
+    enemies: [{ t: 'wing', x: 30, y: 44 }, { t: 'murk', x: 47, y: 50 }, { t: 'wisp', x: 40, y: 42 }, { t: 'shell', x: 144, y: 50 }, { t: 'wing', x: 162, y: 42 }],
+    upgrades: [{ x: 173, gy: 46, kind: 'mask', amt: 1, name: 'Gale Wick' }, { x: 41, gy: 50, kind: 'fuel', amt: 25, name: 'Stack Flask' }],
     lore: [{ x: 52, gy: 50, title: "Keeper's Log: Stacks",
-      text: "Sea stacks are what is left when waves cut through a headland: first a cave, then an arch, then the arch falls and the pillar stands alone.\nThe big bird nests on the tallest ground here. Do not go up there for eggs. Hendrik did." }],
+      text: "Sea stacks are what is left when waves cut through a headland: first a cave, then an arch, then the arch falls and the pillar stands alone.\nThe big bird nests on the tallest ground here. Do not go up there for eggs. Hendrik did." },
+      { x: 143, gy: 50, title: 'Wind Log',
+        text: "Monday, force 6.\nTuesday, force 8.\nWednesday, force 9: a strong gale on Beaufort's scale. The stacks hum when it blows like this.\nThursday, the bird came down." }],
     areas: [{ name: 'Gale Stacks', x0: 0, x1: 199, y0: 0, y1: ISLE_H - 1, theme: 'spire', tier: 2 }],
   }),
   rime: () => buildIsle({
     name: 'Rime Shelf', w: 180, dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
     ground: [[0, 66], [10, 56], [18, 54], [26, 52], [34, 50], [105, 66], [111, 50], [123, 52], [126, 54], [129, 66]],
     arena: { id: 'warden', x: 50, floor: 50 },                                // the Rime Warden's hall, its roof long fallen
-    carve: R => { R(34, 50, 48, 50, 'I'); R(105, 53, 105, 53, '#'); },        // ice underfoot; a ledge out of the crevasse
+    carve: R => { R(34, 50, 48, 50, 'I'); R(105, 53, 105, 53, '#'); R(27, 49, 32, 49, '#'); R(27, 50, 27, 51, 'F'); R(32, 50, 32, 51, '#'); },   // ice underfoot; a ledge out of the crevasse; a shrine behind a curtain of fire
     beacons: [{ x: 20, gy: 54 }], lamps: [{ x: 40, gy: 50 }, { x: 100, gy: 50 }],
-    enemies: [{ t: 'shell', x: 30, y: 52 }, { t: 'wisp', x: 100, y: 44 }, { t: 'murk', x: 116, y: 50 }],
-    upgrades: [{ x: 119, gy: 50, kind: 'mask', amt: 1, name: 'Frost Wick' }],
+    enemies: [{ t: 'shell', x: 37, y: 50 }, { t: 'wisp', x: 100, y: 44 }, { t: 'murk', x: 116, y: 50 }],
+    upgrades: [{ x: 119, gy: 50, kind: 'mask', amt: 1, name: 'Frost Wick' }, { x: 30, gy: 52, kind: 'fuel', amt: 25, name: 'Shrine Flask' }],
     lore: [{ x: 44, gy: 50, title: "Apprentice's Note",
-      text: "The keeper says ice floats because water grows by about a ninth when it freezes.\nHe says most of the shelf is under the water, the way most of an iceberg is.\nI asked what else is under the water. He did not answer." }],
+      text: "The keeper says ice floats because water grows by about a ninth when it freezes.\nHe says most of the shelf is under the water, the way most of an iceberg is.\nI asked what else is under the water. He did not answer." },
+      { x: 115, gy: 50, title: 'Heard on the Boats',
+        text: "The fishermen say the hall on the shelf was not built to keep anyone warm.\nThey say it was built to keep something cold." }],
     areas: [{ name: 'Rime Shelf', x0: 0, x1: 179, y0: 0, y1: ISLE_H - 1, theme: 'ice', tier: 2 }],
   }),
   ember: () => buildIsle({
     name: 'Ember Caldera', w: 190, dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
     ground: [[0, 66], [10, 56], [18, 54], [26, 52], [131, 54], [134, 66]],
     arena: { id: 'forge', x: 60, floor: 52, keep: ['Cinder Wick'] },          // the Forgeheart in the crater
+    carve: R => { R(19, 46, 23, 46, '#'); R(114, 6, 114, 19, 'F'); },        // a basalt shelf, too high to climb; the crater's fire curtain reaches the sky
+    after: m => { m.upgrades.find(u => u.name === 'Cinder Wick').x += 1; },  // behind the curtain, not in it
+    hooks: [{ x: 27, y: 43 }],
     beacons: [{ x: 22, gy: 54 }], lamps: [{ x: 48, gy: 52 }],
     enemies: [{ t: 'crawler', x: 34, y: 52 }, { t: 'wing', x: 24, y: 46 }, { t: 'murk', x: 44, y: 52, size: 'big' }, { t: 'bloat', x: 52, y: 44 }],
-    upgrades: [{ x: 127, gy: 52, kind: 'power', amt: 20, name: 'Lens Shard' }],
+    upgrades: [{ x: 127, gy: 52, kind: 'power', amt: 20, name: 'Lens Shard' }, { x: 21, gy: 46, kind: 'fuel', amt: 25, name: 'Basalt Flask' }],
     lore: [{ x: 52, gy: 52, title: "Keeper's Log: What We Burned",
-      text: "Whale oil first. Then colza, pressed from rapeseed. Then kerosene, which burned brighter and cost less.\nA caldera is the bowl a volcano leaves when its chamber empties and the top falls in. This one still breathes.\nWhatever lives in it burns something older than any of those." }],
+      text: "Whale oil first. Then colza, pressed from rapeseed. Then kerosene, which burned brighter and cost less.\nA caldera is the bowl a volcano leaves when its chamber empties and the top falls in. This one still breathes.\nWhatever lives in it burns something older than any of those." },
+      { x: 124, gy: 52, title: 'Pinned Above the Lamp',
+        text: "Trim the wick before dusk.\nWipe the lens every morning, even after a night like this one. Soot on the glass dims a beam more than you would think." }],
     areas: [{ name: 'Ember Caldera', x0: 0, x1: 189, y0: 0, y1: ISLE_H - 1, theme: 'ember', tier: 3 }],
   }),
   reef: () => buildIsle({
     name: 'Wreck Reef', w: 180, dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
-    ground: [[0, 66], [10, 56], [18, 55], [26, 53], [34, 50], [91, 50], [101, 53], [104, 55], [108, 66], [128, 48], [132, 66]],
+    ground: [[0, 66], [10, 56], [18, 55], [26, 53], [34, 50], [91, 50], [101, 53], [104, 55], [108, 66], [114, 52], [116, 66], [128, 48], [132, 66]],
     arena: { id: 'eel', x: 60, floor: 50 },                                   // the Lightless, in the drowned yard of the wreckers' fort
+    after: m => { const u = m.upgrades.find(u => u.kind === 'line'); u.x = 76; u.gy = 50; },   // on the floor: no other ability needed to take it
     beacons: [{ x: 20, gy: 55 }], lamps: [{ x: 46, gy: 50 }],
     hooks: [{ x: 112, y: 48 }, { x: 120, y: 44 }, { x: 129, y: 42 }],          // a Lightline route out to the rock
     enemies: [{ t: 'shell', x: 40, y: 50 }, { t: 'wisp', x: 28, y: 46 }, { t: 'murk', x: 96, y: 50, swarm: 3 }],
-    upgrades: [{ x: 129, gy: 48, kind: 'mask', amt: 1, name: 'Reef Wick' }, { x: 98, gy: 50, kind: 'range', amt: 60, name: 'Long Lens' }],
+    upgrades: [{ x: 129, gy: 48, kind: 'mask', amt: 1, name: 'Reef Wick' }, { x: 98, gy: 50, kind: 'range', amt: 60, name: 'Long Lens' }, { x: 115, gy: 52, kind: 'fuel', amt: 25, name: 'Wreck Flask' }],
     lore: [{ x: 50, gy: 50, title: 'Pinned to the Wall',
-      text: "Do not row the reef at night.\nChart of 1871: four wrecks marked here. A light on the point would have saved every one. Ships see a light long before they see the rocks." }],
+      text: "Do not row the reef at night.\nChart of 1871: four wrecks marked here. A light on the point would have saved every one. Ships see a light long before they see the rocks." },
+      { x: 100, gy: 50, title: 'Wreckers',
+        text: "Stories say folk here once lit false fires on the rocks so ships would steer in and break, and then took what washed ashore.\nA true light on the point puts an end to that kind of work." }],
     areas: [{ name: 'Wreck Reef', x0: 0, x1: 179, y0: 0, y1: ISLE_H - 1, theme: 'abyss', tier: 3 }],
   }),
 };
@@ -5359,7 +5376,7 @@ OFFICIAL = officialMap(); for (const id of ZONE_ORDER) ZONES[id] = ISLES[id]();
 try { const raw = localStorage.getItem(MAP_KEY);                 // an editor map from an older official map: set it aside
   if (raw && !customMap()) { localStorage.setItem(MAP_OLD_KEY, raw); localStorage.removeItem(MAP_KEY); }
 } catch (e) {}
-window.__lumen = { hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, get zone() { return zoneId; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
+window.__lumen = { hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: ZONE_ORDER }), get zone() { return zoneId; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
 })();
 </script>
 </body>
