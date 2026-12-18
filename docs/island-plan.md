@@ -1,0 +1,55 @@
+# Lumen island redesign plan
+
+Decided 2026-12-18. This replaces the cave world with an archipelago at night.
+
+## Why
+
+- Give Lumen its own identity, away from Hollow Knight.
+- Be less of a typical Metroidvania: open order, few hard locks, the goal always in sight.
+- Light stays the core verb: moonlight shows silhouettes only, so the lantern is still how you see.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Structure | Full redesign. The surface is the focus, not caves. |
+| World | An archipelago: a main island plus islets, each its own area map, linked at edges, bridges, low-tide sea paths and boats. Areas are wider than tall. |
+| Order | Open order. Most islets reachable early; abilities add routes and shortcuts instead of being hard locks. |
+| Goal | The dark lighthouse on the main island's peak, visible from the start. |
+| Progress meter | For now: each boss beaten lights one of the lighthouse's 5 lamps. The user finds this too typical, so it lives behind one hook (`lighthouseProgress()`) and can be swapped later without a redesign. |
+| Bosses | All 5 kept, no cave lairs. Each gets a surface arena. |
+| Final boss | Relighting the lighthouse starts it. Phase 1: the Dark Lens (rotating lens, its sweeping beam drains oil, bend it back into its cracked facets with Prism while climbing the stair). Phase 2: the Night Tide (a storm shape climbs out of the sea; keep the gallery wicks lit; at the end the lighthouse beam is the weapon). |
+| Systems kept | Oil is life, abilities, beacons and travel, the Keeper's Chart, tides, Keeper's Log, the editor (made area-aware). |
+
+## Islands (working names)
+
+```
+            Rime Shelf (N, ice cliffs)  - Rime Warden
+                    |
+ Gale Stacks (W) -- MAIN ISLAND -- Ember Caldera (E)
+ Gale Roc nest      shore, hills,    Forgeheart
+                    fog wood,
+                    lighthouse peak
+                    |
+            Wreck Reef (S, tide pier) - Lightless
+ Sporemother: the fog wood on the main island's slopes
+```
+
+## Surface gating (shortcuts, not hard locks where possible)
+
+| Ability | Surface use |
+|---|---|
+| Flashstep | chasms, broken bridges |
+| Prism | red/blue sealed ruins |
+| Light Blade | thorn brush, wreck debris |
+| Lightline | hooks on sea stacks and cliffs |
+| Ember Shell | burning heath by the caldera |
+| Tides | coves and sea paths open at low tide |
+
+## Phases
+
+1. Engine: area maps of their own size (`W`/`H` per area), exits between areas, per-area saved state (seen tiles, lamps, beacons, enemies), area-aware chart; night sky, moon, sea and horizon backdrop; open-sky terrain art (no back wall outdoors, grass and rock edges). First area: the main island shore, roughed in. The old cave world stays reachable as a temporary legacy area so bosses and abilities stay testable.
+2. Islets roughed in, with bridges, sea paths and boats; bosses moved to surface arenas.
+3. Open-order progression, `tools/check-progression.js` made area-aware, lore, one flask per area.
+4. The lighthouse climb, Dark Lens and Night Tide, the ending.
+5. Remove the legacy caves; polish, weather (wind gusts, rain dimming the lantern).

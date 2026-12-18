@@ -1,5 +1,7 @@
 # Lumen — notes for Claude
 
+- **Island redesign in progress (decided 2026-12-18): see `docs/island-plan.md`.** The cave world is being replaced by a night archipelago (separate area maps, open order, lighthouse final goal). Follow that plan's phases; notes below describe the current cave build until each phase replaces it.
+
 - The whole game is `index.html` (canvas + vanilla JS, no build step). GitHub Pages deploys it from `main`.
 - **Bump `VERSION` near the top of the script on every change** (semver-ish: minor for features, patch for fixes). It's shown on the title and pause screens so the user can confirm the live site updated.
 - Feel/balance numbers live in `TDEF` (live-editable in game with T). Bump the `TKEY` suffix when defaults change meaningfully (v15 copies an older tuning forward minus the changed key; do the same next time so a user's other tuning is kept). Darkness 0.79 and vignette .45 since v0.46.1 (the user asked for a little brighter).
