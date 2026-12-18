@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.43.3';
+const VERSION = '0.43.4';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -2591,7 +2591,7 @@ function tick(dt) {
   if (state !== 'play') return;
   // Entering a named region shows its title card
   { const a = areaAt(Math.floor((P.x + P.w / 2) / TILE), Math.floor((P.y + P.h / 2) / TILE));
-    if (a && a.name !== areaName) { areaName = a.name; areaCard = { name: a.name, t: 0, tier: a.tier || 0, first: !visited.has(a.name) }; visited.add(a.name); } }
+    if (a && a.name !== areaName) { prevArea = areaName || '-'; areaName = a.name; areaCard = { name: a.name, t: 0, tier: a.tier || 0, first: !visited.has(a.name) }; visited.add(a.name); } }
   if (areaCard) { areaCard.t += dt; if (areaCard.t > 3.4) areaCard = null; }
   tideClock += dt; tickBosses(dt); tickBossMarks(dt); tickTimers(dt);
   if (waypin && (wayT -= dt) <= 0) { wayT = 0.4; wayRoute(); }
@@ -2814,9 +2814,10 @@ let resetLog = (() => { try { return JSON.parse(localStorage.getItem(RESETLOG_KE
 function logReset(nearBuild) {
   const tx = P ? Math.floor((P.x + P.w / 2) / TILE) : -1, ty = P ? Math.floor((P.y + P.h / 2) / TILE) : -1, a = P ? areaAt(tx, ty) : null;
   const what = [nearBuild && 'terrain', areaCard && 'area card', boss && 'boss', P && P.beamOn && 'beam'].filter(Boolean).join('+') || 'other';
-  resetLog.push({ v: VERSION, x: tx, y: ty, a: a ? a.name : '-', w: what }); resetLog = resetLog.slice(-6);
+  resetLog.push({ v: VERSION, x: tx, y: ty, a: a ? a.name : '-', f: prevArea, w: what }); resetLog = resetLog.slice(-6);
   try { localStorage.setItem(RESETLOG_KEY, JSON.stringify(resetLog)); } catch (e) {}
 }
+let lastLossAt = -1e9, prevArea = '-';
 let chunksStale = false, gpuResets = 0, buildResets = 0, buildingChunk = false, lastBuildAt = -1e9;
 // Chunks are built on CPU-backed canvases (willReadFrequently keeps a canvas off the GPU): thousands of small paths per chunk
 // were drawn on the GPU, and on some Chromebooks that crashed the graphics driver (a black flash) each time new terrain came
@@ -2828,7 +2829,8 @@ const LOWMEM_KEY = 'lumen.lowmem';
 let lowMem = (() => { try { return localStorage.getItem(LOWMEM_KEY) === '1'; } catch (e) { return false; } })();
 const chunkQ = () => lowMem ? 0.5 : 1;
 function setLowMem(on) { lowMem = on; try { on ? localStorage.setItem(LOWMEM_KEY, '1') : localStorage.removeItem(LOWMEM_KEY); } catch (e) {} chunksStale = true; resize(); }
-function watchCv(c) { c.addEventListener('contextlost', () => { chunksStale = true; gpuResets++; const nearBuild = buildingChunk || performance.now() - lastBuildAt < 250; if (nearBuild) buildResets++; logReset(nearBuild); if (!lowMem) setLowMem(true); }); c.addEventListener('contextrestored', () => { chunksStale = true; }); return c; }
+function watchCv(c) { c.addEventListener('contextlost', () => { chunksStale = true; const now = performance.now(); if (now - lastLossAt < 1000) return; lastLossAt = now;   // one blackout fires this on every canvas: count it once
+    gpuResets++; const nearBuild = buildingChunk || now - lastBuildAt < 250; if (nearBuild) buildResets++; logReset(nearBuild); if (!lowMem) setLowMem(true); }); c.addEventListener('contextrestored', () => { chunksStale = true; }); return c; }
 function flushChunks() { chunksStale = false; chunkCv = null; for (const k of [...chunkCache.keys()]) dropChunk(k); vignetteCv = null; chartDirty = true; }
 function prerenderLevel() { for (const k of [...chunkCache.keys()]) dropChunk(k); }
 /* Depth: every chunk is built in layers on a canvas with a 1-tile margin (so shading and shadows run on across chunk seams):
@@ -4296,7 +4298,7 @@ function drawTitle() {
 function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (customActive ? '  ·  custom map' : '') + (lowMem ? '  ·  low-memory mode' + (state === 'pause' ? ' (G: off)' : '') : '') + (gpuResets ? '  ·  resets ' + gpuResets + ' (' + buildResets + ' near terrain builds)' : ''), VW - 14, VH - 14);
   if ((state === 'pause' || state === 'title') && resetLog.length) { ctx.font = `12px ${FONT}`; ctx.fillStyle = 'rgba(159,182,192,.5)';
     ctx.textAlign = 'left';
-    resetLog.slice(-2).reverse().forEach((r, i) => ctx.fillText(`reset v${r.v} at ${r.x},${r.y} ${r.a} (${r.w})`, 14, VH - 14 - i * 15)); } }
+    resetLog.slice(-2).reverse().forEach((r, i) => ctx.fillText(`reset v${r.v} at ${r.x},${r.y} ${r.a}${r.f && r.f !== r.a ? ' from ' + r.f : ''} (${r.w})`, 14, VH - 14 - i * 15)); } }
 function drawTravel() {
   ctx.fillStyle = 'rgba(1,3,8,.55)'; ctx.fillRect(0, 0, VW, VH);
   const ts = travel.ts = Math.min(uiScale, 1);          // the two panels span the screen: never enlarge them past it
