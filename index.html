@@ -234,7 +234,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.44.2';
+const VERSION = '0.45.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -2810,6 +2810,14 @@ function takeChunkCv() { const n = CK * chunkQ(), c = chunkPool.pop(); if (!c) r
    cached chunk comes back blank, leaving only lit edges. When a context is lost, the chunk cache is flushed once it is restored. */
 // Where each lost context happened, kept across reloads (a browser crash included) and shown on the pause screen.
 const RESETLOG_KEY = 'lumen.resets';
+// Background test (pause screen, B): the background goes back to the GPU even in low-memory mode, and each lost context
+// switches off the next part, most suspect first. When blackouts stop, the last part switched off is the culprit.
+const BGT_KEY = 'lumen.bgtest', BGT_PARTS = ['roof', 'shafts', 'shapes', 'haze', 'ridge', 'sky', 'tower'];
+const BGT_NAME = { roof: 'cave roof', shafts: 'light shafts', shapes: 'skyline shapes', haze: 'haze', ridge: 'ridges', sky: 'sky', tower: 'lighthouse' };
+let bgTest = (() => { try { return JSON.parse(localStorage.getItem(BGT_KEY) || 'null'); } catch (e) { return null; } })();   // null, or { off: [...] }
+const bgOn = part => !bgTest || !bgTest.off.includes(part);
+function saveBgTest() { try { bgTest ? localStorage.setItem(BGT_KEY, JSON.stringify(bgTest)) : localStorage.removeItem(BGT_KEY); } catch (e) {} }
+function bgTestStep() { if (!bgTest) return; const next = BGT_PARTS.find(k => !bgTest.off.includes(k)); if (next) { bgTest.off.push(next); saveBgTest(); } }
 try { localStorage.removeItem('lumen.gfxoff'); } catch (e) {}   // the v0.44.0 graphics test is gone; drop its saved switches
 let resetLog = (() => { try { return JSON.parse(localStorage.getItem(RESETLOG_KEY) || '[]'); } catch (e) { return []; } })();
 function logReset(nearBuild) {
@@ -2831,7 +2839,7 @@ let lowMem = (() => { try { return localStorage.getItem(LOWMEM_KEY) === '1'; } c
 const chunkQ = () => lowMem ? 0.5 : 1;
 function setLowMem(on) { lowMem = on; try { on ? localStorage.setItem(LOWMEM_KEY, '1') : localStorage.removeItem(LOWMEM_KEY); } catch (e) {} chunksStale = true; resize(); }
 function watchCv(c) { c.addEventListener('contextlost', () => { chunksStale = true; const now = performance.now(); if (now - lastLossAt < 1000) return; lastLossAt = now;   // one blackout fires this on every canvas: count it once
-    gpuResets++; const nearBuild = buildingChunk || now - lastBuildAt < 250; if (nearBuild) buildResets++; logReset(nearBuild); if (!lowMem) setLowMem(true); }); c.addEventListener('contextrestored', () => { chunksStale = true; }); return c; }
+    gpuResets++; const nearBuild = buildingChunk || now - lastBuildAt < 250; if (nearBuild) buildResets++; logReset(nearBuild); bgTestStep(); if (!lowMem) setLowMem(true); }); c.addEventListener('contextrestored', () => { chunksStale = true; }); return c; }
 function flushChunks() { chunksStale = false; chunkCv = null; for (const k of [...chunkCache.keys()]) dropChunk(k); vignetteCv = null; chartDirty = true; }
 function prerenderLevel() { for (const k of [...chunkCache.keys()]) dropChunk(k); }
 /* Depth: every chunk is built in layers on a canvas with a 1-tile margin (so shading and shadows run on across chunk seams):
@@ -3004,10 +3012,10 @@ function drawBackground(c = ctx) {
   const rgb = i => `rgb(${bgCol[i][0] | 0},${bgCol[i][1] | 0},${bgCol[i][2] | 0})`;
   const g = c.createLinearGradient(0, 0, 0, VH);
   g.addColorStop(0, rgb(0)); g.addColorStop(0.6, rgb(1)); g.addColorStop(1, rgb(2));
-  c.fillStyle = g; c.fillRect(0, 0, VW, VH);
+  c.fillStyle = bgOn('sky') ? g : '#06101c'; c.fillRect(0, 0, VW, VH);
   // Distant Great Lighthouse (only seen from the coast)
   const depth = cam.y - (40 + OY + SY) * TILE + 302, lx = 820 - (cam.x - (OX + SX) * TILE) * 0.03, ly = 120 - depth * 0.05, ta = bgCol[5][0] / 255;
-  if (ta > 0.02) {
+  if (ta > 0.02 && bgOn('tower')) {
     c.globalAlpha = ta; c.fillStyle = '#0e2740';
     c.beginPath(); c.moveTo(lx - 22, ly + 300); c.lineTo(lx - 13, ly + 40); c.lineTo(lx + 13, ly + 40); c.lineTo(lx + 22, ly + 300); c.fill();
     c.fillRect(lx - 17, ly + 22, 34, 20); c.beginPath(); c.moveTo(lx - 19, ly + 22); c.lineTo(lx, ly + 4); c.lineTo(lx + 19, ly + 22); c.fill();
@@ -3033,7 +3041,7 @@ function drawBgLayers(c, th, rgb, depth) {
   const sky = bgCol[1], hz = bgCol[2];
   const L = [[0.06, 300, 40, 0.25], [0.14, 350, 55, 0.5], [0.26, 400, 65, 0.75], [0.42, 460, 60, 1]];
   // shafts of light from above, behind the near layers
-  if (th.shafts) {
+  if (th.shafts && bgOn('shafts')) {
     c.save(); c.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 4; i++) {
       const x = ((i * 337 - cam.x * 0.1) % (VW + 400) + VW + 400) % (VW + 400) - 200, sw = Math.sin(time * 0.3 + i * 2) * 30, a = 0.035 + 0.02 * Math.sin(time * 0.5 + i);
@@ -3045,30 +3053,32 @@ function drawBgLayers(c, th, rgb, depth) {
   L.forEach(([par, base0, amp, near], li) => {
     const col = mix(sky, bgCol[li < 2 ? 3 : 4], near), dark = mix(bgCol[li < 2 ? 3 : 4], [0, 0, 0], (near - 0.25) * 0.5);
     const off = cam.x * par, seg = 60, base = base0 - depth * par * 0.5;
-    c.fillStyle = li < 2 ? col : dark; c.beginPath(); c.moveTo(0, VH);
+    c.fillStyle = li < 2 ? col : dark; c.beginPath();
+    if (bgOn('ridge')) { c.moveTo(0, VH);
     for (let sx = -seg; sx <= VW + seg; sx += seg / 2) {
       const wx = sx + off + li * 977, i = Math.floor(wx / seg), f = wx / seg - i;
       const h0 = farHills[((i % 80) + 80) % 80], h1 = farHills[(((i + 1) % 80) + 80) % 80];
       c.lineTo(sx, base - (h0 + (h1 - h0) * (f * f * (3 - 2 * f))) * amp);
     }
-    c.lineTo(VW, VH); c.closePath();
+    c.lineTo(VW, VH); c.closePath(); }
     // skyline features on the ridge
     const sp = 150 - li * 20, i0 = Math.floor((off - 200) / sp), i1 = Math.ceil((off + VW + 200) / sp);
-    for (let i = i0; i <= i1; i++) {
+    if (bgOn('shapes')) for (let i = i0; i <= i1; i++) {
       if (bhash(i, li) > (th.bg === 'rock' ? 0.35 : 0.6)) continue;
       const x = i * sp + bhash(i, li + 20) * sp - off, h = (60 + bhash(i, li + 40) * 120) * (0.5 + near * 0.6), w = 40 + bhash(i, li + 60) * 60 * (0.6 + near);
       c.moveTo(x, base + 30); bgShape(c, th.bg, x, base + 30, h + 30, w, i, li);
     }
     c.fill();
-    if (th.ceil) {                                    // the cave roof: hanging teeth, nearer ones longer
+    if (th.ceil && bgOn('roof')) {                    // the cave roof: hanging teeth, nearer ones longer
       c.beginPath(); const top = -40 + depth * par * 0.3 * 0, ce = 70 + near * 40;
       c.moveTo(-10, -10);
       for (let sx = -40; sx <= VW + 40; sx += 20) { const wx = sx + off, i = Math.floor(wx / 20); c.lineTo(sx - (wx - i * 20), top + ce * 0.4 + bhash(i, li + 80) * 20); if (bhash(i, li + 90) < 0.35) { const tl = ce * (0.6 + bhash(i, li + 95) * 1.4); c.lineTo(sx - (wx - i * 20) + 7, top + ce * 0.4 + tl); c.lineTo(sx - (wx - i * 20) + 14, top + ce * 0.45); } }
       c.lineTo(VW + 10, -10); c.fill();
     }
     // haze over everything drawn so far: far layers sink into the air
+    if (bgOn('haze')) {
     const g = c.createLinearGradient(0, base - amp * 2, 0, VH); g.addColorStop(0, `rgba(${hz[0] | 0},${hz[1] | 0},${hz[2] | 0},0)`); g.addColorStop(1, `rgba(${hz[0] | 0},${hz[1] | 0},${hz[2] | 0},${0.35 - li * 0.06})`);
-    c.fillStyle = g; c.fillRect(0, 0, VW, VH);
+    c.fillStyle = g; c.fillRect(0, 0, VW, VH); }
   });
 }
 
@@ -3912,7 +3922,7 @@ function render() {
 
   // Low-memory mode draws the background on a CPU canvas and hands the GPU one image: on a Chromebook its large filled
   // paths (ridges, kelp curves, cave teeth, shafts) crashed the graphics driver at some camera positions (Kelp Deep).
-  if (lowMem) { if (!bgCv) bgCv = softCv(VW, VH); const bc = bgCv.getContext('2d'); bc.setTransform(1, 0, 0, 1, 0, 0); bc.globalAlpha = 1; bc.globalCompositeOperation = 'source-over'; drawBackground(bc); ctx.drawImage(bgCv, 0, 0, VW, VH); }
+  if (lowMem && !bgTest) { if (!bgCv) bgCv = softCv(VW, VH); const bc = bgCv.getContext('2d'); bc.setTransform(1, 0, 0, 1, 0, 0); bc.globalAlpha = 1; bc.globalCompositeOperation = 'source-over'; drawBackground(bc); ctx.drawImage(bgCv, 0, 0, VW, VH); }
   else drawBackground();
   ctx.save(); ctx.translate(ox, oy);
   { const cs = CHUNK * TILE, x0 = Math.max(0, Math.floor((cam.x - 40) / cs)), x1 = Math.min(Math.ceil(W / CHUNK) - 1, Math.floor((cam.x + VW + 40) / cs));
@@ -4252,7 +4262,7 @@ function drawLog() {
 const CONTROLS = [
   ['Move', '← →  /  A D'], ['Aim up / down', '↑ ↓  /  W S'], ['Jump (hold = higher)', 'Space / Z / K'],
   ['Lantern beam (hold)', 'X / J  (aim with ↑ ↓ ← →)'], ['Read / turn mirror', 'E / C'], ['Flashstep (once found)', 'Shift / L'], ['Prism colour (once found)', 'Q / U'], ['Lightline (once found)', 'F / I'], ['Light Blade form (once found)', 'V / Y'], ['Ember Shell (once found)', 'R / O'],
-  ['Pause', 'Esc / P'], ['Feel tuning panel', 'T'], ['Map editor', 'M'], ['Low-memory mode', 'G'], ['Touch', 'left stick move · right stick aim & hold light'],
+  ['Pause', 'Esc / P'], ['Feel tuning panel', 'T'], ['Map editor', 'M'], ['Low-memory mode', 'G'], ['Background test', 'B'], ['Touch', 'left stick move · right stick aim & hold light'],
 ];
 // Entering a region: the keeper's pen writes its name in the margin, underlines it, and marks its danger in flames.
 function drawAreaNote(x, y) {
@@ -4303,7 +4313,7 @@ function drawTitle() {
   ctx.fillStyle = 'rgba(159,182,192,.45)'; ctx.font = `13px ${FONT}`; ctx.fillText(customActive ? 'Playing your custom map  ·  M to edit' : 'Controls are on the pause screen', VW / 2, 514);
   drawVersion();
 }
-function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (customActive ? '  ·  custom map' : '') + (lowMem ? '  ·  low-memory mode' + (state === 'pause' ? ' (G: off)' : '') : '') + (gpuResets ? '  ·  resets ' + gpuResets + ' (' + buildResets + ' near terrain builds)' : ''), VW - 14, VH - 14);
+function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (customActive ? '  ·  custom map' : '') + (lowMem ? '  ·  low-memory mode' + (state === 'pause' ? ' (G: off)' : '') : '') + (bgTest ? '  ·  bg test' + (bgTest.off.length ? ': off ' + bgTest.off.map(k => BGT_NAME[k]).join(', ') : ' on') + (state === 'pause' ? ' (B: stop)' : '') : '') + (gpuResets ? '  ·  resets ' + gpuResets + ' (' + buildResets + ' near terrain builds)' : ''), VW - 14, VH - 14);
   if ((state === 'pause' || state === 'title') && resetLog.length) { ctx.font = `12px ${FONT}`; ctx.fillStyle = 'rgba(159,182,192,.5)';
     ctx.textAlign = 'left';
     resetLog.slice(-2).reverse().forEach((r, i) => ctx.fillText(`reset v${r.v} at ${r.x},${r.y} ${r.a}${r.f && r.f !== r.a ? ' from ' + r.f : ''} (${r.w})`, 14, VH - 14 - i * 15)); } }
@@ -4920,6 +4930,7 @@ const edKeys = {};
 addEventListener('keydown', e => {
   if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.code === 'KeyM' && !e.repeat && (state === 'title' || state === 'play' || state === 'pause')) { e.preventDefault(); enterEditor(); return; }
+  if (e.code === 'KeyB' && !e.repeat && state === 'pause') { e.preventDefault(); bgTest = bgTest ? null : { off: [] }; saveBgTest(); return; }   // background test on/off
   if (e.code === 'KeyG' && !e.repeat && state === 'pause') { e.preventDefault(); setLowMem(!lowMem); return; }   // low-memory mode on/off
   if (state !== 'edit') return;
   e.preventDefault(); edKeys[e.code] = true;
