@@ -222,11 +222,13 @@ const TDEF = [
   {k:'flareCost',    v:40,   min:0,   max:100,  s:5,    l:'Signal flare (ride from anywhere) oil cost'},
   {g:'Light'},
   {k:'lanternRadius',v:150,  min:80,  max:300,  s:5,    l:'Lantern radius (px)'},
-  {k:'darkness',     v:0.84, min:0.5, max:1,    s:0.01, l:'Darkness opacity'},
+  {k:'darkness',     v:0.79, min:0.5, max:1,    s:0.01, l:'Darkness opacity'},
 ];
 const T = {};
 for (const d of TDEF) if (d.k) T[d.k] = d.v;
-const TKEY = 'lumen.tuning.v14';
+const TKEY = 'lumen.tuning.v15';
+try { if (!localStorage.getItem(TKEY) && localStorage.getItem('lumen.tuning.v14')) {   // v15 brightened the darkness: keep the rest of an older tuning
+  const o = JSON.parse(localStorage.getItem('lumen.tuning.v14')); delete o.darkness; localStorage.setItem(TKEY, JSON.stringify(o)); } } catch (e) {}
 try { const s = JSON.parse(localStorage.getItem(TKEY) || '{}'); for (const k in s) if (k in T) T[k] = +s[k]; } catch (e) {}
 const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } catch (e) {} };
 
@@ -234,7 +236,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.46.0';
+const VERSION = '0.46.1';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -3118,7 +3120,7 @@ function groundShadow(x, footY, w) {
 }
 let vignetteCv = null;
 function drawVignette() {
-  if (!vignetteCv) { vignetteCv = mkCv(VW, VH); const v = vignetteCv.getContext('2d'), g = v.createRadialGradient(VW / 2, VH * 0.52, VH * 0.35, VW / 2, VH * 0.52, VW * 0.62); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); v.fillStyle = g; v.fillRect(0, 0, VW, VH); }
+  if (!vignetteCv) { vignetteCv = mkCv(VW, VH); const v = vignetteCv.getContext('2d'), g = v.createRadialGradient(VW / 2, VH * 0.52, VH * 0.35, VW / 2, VH * 0.52, VW * 0.62); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.45)'); v.fillStyle = g; v.fillRect(0, 0, VW, VH); }
   ctx.drawImage(vignetteCv, 0, 0);
 }
 

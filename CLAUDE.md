@@ -2,7 +2,7 @@
 
 - The whole game is `index.html` (canvas + vanilla JS, no build step). GitHub Pages deploys it from `main`.
 - **Bump `VERSION` near the top of the script on every change** (semver-ish: minor for features, patch for fixes). It's shown on the title and pause screens so the user can confirm the live site updated.
-- Feel/balance numbers live in `TDEF` (live-editable in game with T). Bump the `TKEY` suffix when defaults change meaningfully.
+- Feel/balance numbers live in `TDEF` (live-editable in game with T). Bump the `TKEY` suffix when defaults change meaningfully (v15 copies an older tuning forward minus the changed key; do the same next time so a user's other tuning is kept). Darkness 0.79 and vignette .45 since v0.46.1 (the user asked for a little brighter).
 - Design intent: inspired by Hollow Knight but not a copy. No beam-free melee by default, but the user asked for the Light Blade (a light-sword form of the lantern), so that is allowed. No pogo (locked ability flag only), no channelled heal. Light is the core verb.
 - **Always merge automatically** (user's standing instruction): after pushing, open a PR to `main` and merge it yourself.
 - The map is data: `buildOfficialGrid()` + the `*_DEF` lists form `officialMap()`; `loadMap()` loads any map. The in-game editor (M) saves a custom map to localStorage (`lumen.map.v1`). The game always starts on the official map; the saved map is played only after leaving the editor, for that session (`customActive`, v0.43.1). To adopt a user's exported map as official, replace the official data with it.
