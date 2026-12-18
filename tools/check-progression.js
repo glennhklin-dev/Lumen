@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch(); const p = await b.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(e.message));
   await p.goto('file://' + require('path').resolve(__dirname, '../index.html')); await p.waitForTimeout(800);
-  const D = await p.evaluate(() => { const L = window.__lumen; L.newGame(); L.enterEditor(); const m = L.ed.map; const W = 400, H = 200; const rows = [];
+  const D = await p.evaluate(() => { const L = window.__lumen; L.newGame(); L.goZone('caves'); L.enterEditor(); const m = L.ed.map; const W = 400, H = 200; const rows = [];
     for (let y = 0; y < H; y++) { let r = ''; for (let x = 0; x < W; x++) r += L.tile(x, y); rows.push(r); }
     return { rows, spawn: m.spawn, ups: m.upgrades, beacons: m.beacons, tides: m.tides || [], areas: m.areas, hooks: m.hooks || [], range: L.T.lineRange }; });
   await b.close();
