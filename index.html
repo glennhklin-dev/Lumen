@@ -148,6 +148,7 @@ const TDEF = [
   {k:'warmRegen',    v:3,    min:1,   max:10,   s:0.25, l:'Regen near a lit lamp / beacon (×)'},
   {k:'igniteCost',   v:4,    min:0,   max:30,   s:1,    l:'Ignition cost'},
   {k:'burnoutRelight',v:35,  min:0,   max:100,  s:1,    l:'Fuel needed after burnout'},
+  {k:'hitOil',       v:20,   min:5,   max:50,   s:1,    l:'Oil a hit spills (lowers the refill line)'},
   {k:'killHitstop',  v:0.08, min:0,   max:0.3,  s:0.005,l:'Hit-stop on kill (s)'},
   {k:'pogoHeight',   v:2.4,  min:0.5, max:5,    s:0.05, l:'Pogo height (locked ability)'},
   {g:'Murk pools (spawning)'},
@@ -193,11 +194,11 @@ const TDEF = [
   {k:'lampFuelStep', v:25,   min:0,   max:100,  s:1,    l:'Extra oil each relight'},
   {k:'lampFade',     v:80,   min:5,   max:300,  s:5,    l:'Kindling lost/s when beam leaves'},
   {k:'lampRadius',   v:85,   min:40,  max:200,  s:5,    l:'Lamp warm-zone radius (px)'},
-  {k:'lampHealTime', v:2.5,  min:0.5, max:6,    s:0.1,  l:'Seconds per wick in warm zone'},
-  {k:'lampCharges',  v:2,    min:1,   max:5,    s:1,    l:'Wicks a lamp holds'},
+  {k:'lampHealTime', v:2.5,  min:0.5, max:6,    s:0.1,  l:'Seconds per mend in warm zone'},
+  {k:'lampCharges',  v:2,    min:1,   max:5,    s:1,    l:'Mends a lamp holds'},
   {k:'emberChance',  v:0.6,  min:0,   max:1,    s:0.05, l:'Ember drop chance'},
   {k:'spawnEmberChance',v:0.2,min:0,  max:1,    s:0.05, l:'Ember chance (spawned Murklings)'},
-  {k:'embersPerMask',v:3,    min:1,   max:6,    s:1,    l:'Embers per wick'},
+  {k:'embersPerMask',v:3,    min:1,   max:6,    s:1,    l:'Embers per mend'},
   {g:'Abilities'},
   {k:'flashDist',    v:150,  min:40,  max:400,  s:5,    l:'Flashstep distance (px)'},
   {k:'flashHang',    v:0.12, min:0,   max:0.5,  s:0.01, l:'Flashstep hang + untouchable (s)'},
@@ -236,7 +237,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.46.1';
+const VERSION = '0.47.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -791,7 +792,7 @@ const beamRangeNow = () => (T.beamRange + upgrades.range) * hueNow().rng, beamHa
 // What each kind of find does, and how the reveal screen describes it
 const UPG_KINDS = {
   fuel:    { head: 'Lantern upgrade found', desc: 'Your lantern holds more oil. The beam burns longer.' },
-  mask:    { head: 'Upgrade found', desc: 'Another wick for your candle. Your flame holds on longer.' },
+  mask:    { head: 'Upgrade found', desc: 'A thicker wick. Your lantern holds more oil, enough for one more hit.' },
   power:   { head: 'Lantern upgrade found', desc: 'A shard of the great lens. Your beam burns hotter.', stat: ['Beam power', v => Math.round(v) + '%'] },
   range:   { head: 'Lantern upgrade found', desc: 'A long-focus lens. Your beam reaches further.', stat: ['Beam reach', v => Math.round(v) + ' px'] },
   wide:    { head: 'Lantern upgrade found', desc: 'A wide-angle lens. Your beam spreads wider.', stat: ['Beam width', v => Math.round(v) + '°'] },
@@ -801,7 +802,7 @@ const UPG_KINDS = {
   ember:   { head: 'Ability found', desc: 'Wrap yourself in flame for a moment: nothing can hurt you, curtains of fire part, and whatever you touch burns. Costs oil.', hint: 'R / O  ·  Shell button' },
   prism:   { head: 'Ability found', desc: 'Split your light: red reaches far, blue burns wide. Colour seals and shielded foes answer to their own hue.', hint: 'Q / U  ·  Hue button  (white → red → blue)' },
 };
-const upgStatNow = k => k === 'prism' ? 0 : k === 'mask' ? P.maxMasks : k === 'fuel' ? P.maxFuel : k === 'power' ? 100 * beamPower() : k === 'range' ? beamRangeNow() : k === 'wide' ? beamHalfNow() * 2 : 0;
+const upgStatNow = k => k === 'prism' ? 0 : k === 'mask' || k === 'fuel' ? P.maxFuel : k === 'power' ? 100 * beamPower() : k === 'range' ? beamRangeNow() : k === 'wide' ? beamHalfNow() * 2 : 0;
 function syncAbilityUI() { for (const [id, k] of [['tbDash', 'dash'], ['tbHue', 'prism'], ['tbLine', 'line'], ['tbEmber', 'ember'], ['tbForm', 'blade']]) { const b = document.getElementById(id); if (b) b.style.display = upgrades[k] ? '' : 'none'; }
   const f = document.getElementById('tbForm'); if (f) f.textContent = upgrades.form === 'blade' ? 'Beam' : 'Blade'; }
 
@@ -841,10 +842,19 @@ let lamps = [], embers = [], seenLamp = false, seenEmber = false;
 let P, enemies, beacons, mirrors, particles, toasts, crystal, door, checkpoint, beam, logOpen, stats;
 const cam = { x: 0, y: 0, look: 0 };
 
+// Oil is life (v0.47): one bar. The beam and abilities spend oil and it refills by itself, but only up to the refill line
+// (P.cap). A hit spills T.hitOil and lowers that line; lamps, beacons and embers raise it again; the line reaching 0 is death.
+const maxOil = () => T.fuelMax + upgrades.fuel + upgrades.masks * T.hitOil;   // a wick pickup ('mask') is one more hit's worth
+function wound(n) {
+  const p = P, loss = n * T.hitOil; p.cap = Math.max(0, p.cap - loss); p.fuel = Math.max(0, Math.min(p.cap, p.fuel - loss)); p.maskLost = 0.6;
+  return p.cap <= 0.01;
+}
+function mend(amt) { const p = P; p.cap = Math.min(p.maxFuel, p.cap + amt); p.fuel = Math.min(p.cap, p.fuel + amt); }
+const relightAt = p => Math.min(T.burnoutRelight, p.cap * 0.5);
 function newPlayer() {
   return { x: SPAWN.x, y: SPAWN.y, w: 18, h: 28, vx: 0, vy: 0, facing: 1, grounded: false, coyote: 0, jumpBuf: 0, jumping: false,
-    fuel: T.fuelMax + upgrades.fuel, maxFuel: T.fuelMax + upgrades.fuel, beamOn: false, beamAng: 0, beamAge: 0, prevTouchAim: null, burnout: false, regenT: 0, rays: null, beamO: null, pogoCD: 0,
-    masks: 5 + upgrades.masks, maxMasks: 5 + upgrades.masks, grabbed: null, escape: 0, chill: 0, sandT: 0, embers: 0, inv: 0, hurtLock: 0, hazard: 0, sx: 1, sy: 1,
+    fuel: maxOil(), maxFuel: maxOil(), cap: maxOil(), beamOn: false, beamAng: 0, beamAge: 0, prevTouchAim: null, burnout: false, regenT: 0, rays: null, beamO: null, pogoCD: 0,
+    grabbed: null, escape: 0, chill: 0, sandT: 0, embers: 0, inv: 0, hurtLock: 0, hazard: 0, sx: 1, sy: 1,
     dropT: 0, dust: 0, anim: 0, dashT: 0, dashCD: 0, dashDir: 1, airDash: true, airJump: true, lastSafe: { x: SPAWN.x, y: SPAWN.y }, maskLost: 0, line: null, slash: null, slashCD: 0, emberT: 0, emberCD: 0, dimT: 0, inFire: false, _fire: null };
 }
 const ETYPES = { murk: { w: 24, h: 20, hp: 1.6 }, wing: { w: 22, h: 14, hp: 1.0 }, shell: { w: 30, h: 22, hp: 3.2 }, drip: { w: 18, h: 16, hp: 0.9 },
@@ -867,7 +877,7 @@ function makeEnemy(type, cx, y, extra) {
    pushier and makes the harder variants more common. Areas set their tier; unnamed parts of the
    old coast get one from how deep in they are. */
 const TIER = { hp: [0, 0.75, 1, 1.4, 1.9, 2.6], agg: [0, 0.8, 0.95, 1.1, 1.2, 1.35], elite: [0, 0, 0.12, 0.4, 0.6, 0.85], promote: [0, 0, 0, 0.1, 0.25, 0.5],
-  spd: [0, 1, 1, 1, 1.15, 1.25], dmg: [0, 1, 1, 1, 1, 2], breed: [0, 1, 1, 1, 1.25, 1.6] };   // spd speeds up everything an enemy does; dmg = masks per touch; breed = murk pool rate
+  spd: [0, 1, 1, 1, 1.15, 1.25], dmg: [0, 1, 1, 1, 1, 2], breed: [0, 1, 1, 1, 1.25, 1.6] };   // spd speeds up everything an enemy does; dmg = hits per touch (each spills T.hitOil); breed = murk pool rate
 function tierAt(x, y) {
   const a = areaAt(Math.floor(x / TILE), Math.floor(y / TILE));
   if (a && a.tier) return clamp(Math.round(a.tier), 1, 5);
@@ -1332,20 +1342,20 @@ function hurtPlayer(fromX, dmg = 1) {
   if (p.inv > 0 || p.hazard > 0 || p.dashT > 0 || p.emberT > 0) return;
   p.line = null;
   if (p.grabbed) { p.grabbed.state = 'dive'; p.grabbed.st = 0.45; p.grabbed = null; }
-  p.masks -= dmg; p.maskLost = 0.6; p.beamOn = false;
+  const dead = wound(dmg); p.beamOn = false;
   p.inv = T.hurtInvuln; p.hurtLock = T.hurtLock;
   const dir = Math.sign(p.x + p.w / 2 - fromX) || -p.facing;
   p.vx = dir * T.hurtKnockX; p.vy = -T.hurtKnockY; p.jumping = false; p.grounded = false;
   freeze = Math.max(freeze, T.hurtHitstop); addShake(T.shakeHurt);
   burst(p.x + p.w / 2, p.y + p.h / 2, 18, { color: '#1a1430', smin: 60, smax: 220, lmin: 0.3, lmax: 0.7, zmin: 2, zmax: 5 });
-  if (p.masks <= 0) die();
+  if (dead) die();
 }
 function hazardHit() {
   const p = P;
   stats.falls++;
   burst(p.x + p.w / 2, p.y + p.h - 4, 22, { ang: -Math.PI / 2, spread: 0.9, smin: 80, smax: 260, color: '#6fd6d0', g: 600, lmin: 0.4, lmax: 0.8, add: true });
-  p.masks--; p.maskLost = 0.6; addShake(T.shakeHurt * 0.6);
-  if (p.masks <= 0) { die(); return; }
+  const dead = wound(1); addShake(T.shakeHurt * 0.6);
+  if (dead) { die(); return; }
   p.hazard = 0.7; p.vx = p.vy = 0; p.inv = 0.9;
 }
 function die() {
@@ -1422,8 +1432,8 @@ function regenFuel(p, dt) {
   const src = warmSource(p);
   if (src) p.regenT = Math.min(p.regenT, 0.15);
   p.regenT -= dt;
-  if (p.regenT > 0 || p.fuel >= p.maxFuel) return;
-  p.fuel = Math.min(p.maxFuel, p.fuel + T.fuelRegen * (src ? T.warmRegen : 1) * dt);
+  if (p.regenT > 0 || p.fuel >= p.cap) return;
+  p.fuel = Math.min(p.cap, p.fuel + T.fuelRegen * (src ? T.warmRegen : 1) * dt);
   if (src && p._lx && Math.random() < dt * 14) {
     const sx = src.x + rnd(-8, 8), sy = src.y + rnd(-6, 6), dx = p._lx - sx, dy = p._ly - sy, d = Math.hypot(dx, dy) || 1, sp = rnd(90, 140);
     particles.push({ x: sx, y: sy, vx: dx / d * sp, vy: dy / d * sp, life: d / sp, max: d / sp, size: rnd(1, 1.8), color: '#ffc27a', g: 0, add: true, drag: 0 });
@@ -1492,7 +1502,7 @@ function tickPlayer(dt) {
     }
   } else regenFuel(p, dt);
   p.prevTouchAim = touchAim;
-  if (p.burnout && p.fuel >= T.burnoutRelight) p.burnout = false;
+  if (p.burnout && p.fuel >= relightAt(p)) p.burnout = false;
   if (p.burnout && isHeld('flash') && Math.random() < dt * 12) { const o = beamOrigin(p); burst(o.x, o.y, 1, { color: '#a08060', g: -30, smin: 10, smax: 40, lmin: 0.3, lmax: 0.6 }); }
 
   if (p.hurtLock > 0) ix = 0;
@@ -2540,7 +2550,7 @@ function tick(dt) {
   if (state === 'reveal') {
     stateT += dt; tickParticles(dt);
     const go = take('jump') | take('interact') | take('flash') | take('start') | take('pause');
-    if (stateT > 2.2 && go) { state = 'play'; clearPressed(); toast(reveal.k === 'mask' ? `${reveal.u.name}: +1 wick.` : reveal.k === 'fuel' ? `${reveal.u.name}: +${reveal.to - reveal.from} lantern oil.` : UPG_KINDS[reveal.k].hint ? `${reveal.u.name}: ${UPG_KINDS[reveal.k].hint}.` : `${reveal.u.name}: ${UPG_KINDS[reveal.k].stat[0].toLowerCase()} ${UPG_KINDS[reveal.k].stat[1](reveal.to)}.`, 2.8); }
+    if (stateT > 2.2 && go) { state = 'play'; clearPressed(); toast(reveal.k === 'mask' || reveal.k === 'fuel' ? `${reveal.u.name}: +${reveal.to - reveal.from} lantern oil.` : UPG_KINDS[reveal.k].hint ? `${reveal.u.name}: ${UPG_KINDS[reveal.k].hint}.` : `${reveal.u.name}: ${UPG_KINDS[reveal.k].stat[0].toLowerCase()} ${UPG_KINDS[reveal.k].stat[1](reveal.to)}.`, 2.8); }
     return;
   }
   if (state === 'dying') { stateT += dt; tickParticles(dt); if (stateT > 1.5) respawnAtCheckpoint(); return; }
@@ -2566,7 +2576,7 @@ function tick(dt) {
     if (travelFx.t >= 0.45 && !travelFx.moved) {
       const b = beacons[travelFx.to]; travelFx.moved = true;
       P.x = (b.x + 0.5) * TILE - P.w / 2; P.y = b.gy * TILE - P.h; P.vx = P.vy = 0; P.lastSafe = { x: P.x, y: P.y };
-      checkpoint = { x: P.x, y: P.y }; b.near = true; snapCam(); P.masks = P.maxMasks;
+      checkpoint = { x: P.x, y: P.y }; b.near = true; snapCam(); P.cap = P.fuel = P.maxFuel;
     }
     if (travelFx.t >= 1) travelFx = null;
     tickParticles(dt); return;
@@ -2587,7 +2597,7 @@ function tick(dt) {
   if (logOpen) {
     P.beamOn = false; P.vx = 0; P.rays = null; P.spotLen = null;
     regenFuel(P, dt);   // the flame still breathes
-    if (P.burnout && P.fuel >= T.burnoutRelight) P.burnout = false;
+    if (P.burnout && P.fuel >= relightAt(P)) P.burnout = false;
     if (take('interact') || take('jump') || take('flash') || take('start')) { logOpen = null; clearPressed(); }
   } else tickPlayer(dt);
   if (state !== 'play') return;
@@ -2635,9 +2645,9 @@ function tick(dt) {
         toast(b.final ? 'The tower beacon blazes. The coast beyond is still dark.' : (beacons.indexOf(b) === 0 ? 'Beacon lit. You will return here if your light fails.' : 'Beacon lit. The dark here will not return.'));
         sanctify(b);
         if (beacons.filter(o => o.lit).length === 2) toast('Lit beacons are linked by light. Press E at one to travel.', 3.2);
-      } else if (P.masks < P.maxMasks) toast('You rest by the flame.', 1.6);
+      } else if (P.cap < P.maxFuel) toast('You rest by the flame.', 1.6);
       checkpoint = { x: bx - P.w / 2, y: b.gy * TILE - P.h };
-      P.masks = P.maxMasks;
+      P.cap = P.fuel = P.maxFuel;
     }
     b.near = near;
   }
@@ -2653,11 +2663,11 @@ function tick(dt) {
     if (Math.abs(u.px - pcx) < 22 && Math.abs(u.py - pcy) < 30) {
       const k = UPG_KINDS[u.kind] ? u.kind : 'fuel', mask = k === 'mask', from = upgStatNow(k), amt = +u.amt || 0;
       upgrades.got.add(u.i); P.beamOn = false; addShake(8);
-      if (mask) { upgrades.masks += amt; P.maxMasks += amt; P.masks = P.maxMasks; }
-      else if (k === 'fuel') { upgrades.fuel += amt; P.maxFuel += amt; P.fuel = P.maxFuel; }
+      if (mask) { upgrades.masks += amt; P.maxFuel = maxOil(); P.cap = P.fuel = P.maxFuel; }
+      else if (k === 'fuel') { upgrades.fuel += amt; P.maxFuel = maxOil(); P.cap = P.fuel = P.maxFuel; }
       else if (k === 'power' || k === 'range' || k === 'wide') upgrades[k] += amt;
       else { upgrades[k] = true; syncAbilityUI(); }
-      if (k !== 'mask') P.fuel = P.maxFuel;
+      P.fuel = P.cap;
       burst(u.px, u.py, 60, { color: mask ? '#bfe6ff' : k === 'dash' || k === 'blade' || k === 'prism' || k === 'line' || k === 'ember' ? '#ff9a4a' : k === 'fuel' ? '#f2b347' : '#e8f6ff', add: true, smin: 80, smax: 360, lmin: 0.5, lmax: 1.2 });
       reveal = { u, k, from, to: upgStatNow(k), x: u.px - cam.x, y: u.py - cam.y };
       state = 'reveal'; stateT = 0; clearPressed(); toasts = [];
@@ -2706,11 +2716,11 @@ function tickLamps(dt) {
       } else l.kindle = Math.max(0, l.kindle - T.lampFade * dt);   // fades fast without light
     } else if (active) {
       const inZone = Math.hypot(pcx - fx, pcy - lampZY(l)) < T.lampRadius && P.hazard <= 0;
-      if (inZone && P.masks < P.maxMasks) {
+      if (inZone && P.cap < P.maxFuel) {
         l.healT += dt;
         if (Math.random() < dt * 14) { const a = rnd(0, 6.28), rr = rnd(20, 50); particles.push({ x: pcx + Math.cos(a) * rr, y: pcy + Math.sin(a) * rr, vx: -Math.cos(a) * rr * 2, vy: -Math.sin(a) * rr * 2, life: 0.5, max: 0.5, size: 1.6, color: '#ffd27a', g: 0, add: true, drag: 0 }); }
         if (l.healT >= T.lampHealTime) {
-          l.healT = 0; P.masks++; l.charges--; P.sy = 1 + 0.12 * T.squash;
+          l.healT = 0; mend(T.hitOil); l.charges--; P.sy = 1 + 0.12 * T.squash;
           burst(pcx, pcy, 16, { color: '#f6d27a', add: true, smin: 40, smax: 160 });
           if (l.charges <= 0) { l.lit = false; l.kindle = 0; toast(lampLocked(l) ? 'The lamp gutters out. Your lantern can no longer wake it.' : 'The lamp gutters out. Waking it again will take more oil.', 2.6); burst(fx, lampFY(l), 10, { color: '#7a6a55', g: -40, smin: 10, smax: 50, lmin: 0.5, lmax: 1 }); }
         }
@@ -2735,13 +2745,13 @@ function tickEmbers(dt) {
     if (m.t > 0.35 && d < 16) {
       m.dead = true; P.embers = Math.min(T.embersPerMask, P.embers + 1);
       burst(m.x + 3, m.y + 3, 8, { color: '#ffb35a', add: true, smin: 30, smax: 120, lmin: 0.2, lmax: 0.4 });
-      if (!seenEmber) { seenEmber = true; toast(`Embers: gather ${T.embersPerMask} to relight a wick.`, 2.6); }
+      if (!seenEmber) { seenEmber = true; toast(`Embers: gather ${T.embersPerMask} to mend your lantern.`, 2.6); }
     }
     if (m.t > m.life) m.dead = true;
   }
   embers = embers.filter(m => !m.dead);
-  if (P.embers >= T.embersPerMask && P.masks < P.maxMasks) {
-    P.embers -= T.embersPerMask; P.masks++; P.sy = 1 + 0.12 * T.squash;
+  if (P.embers >= T.embersPerMask && P.cap < P.maxFuel) {
+    P.embers -= T.embersPerMask; mend(T.hitOil); P.sy = 1 + 0.12 * T.squash;
     burst(pcx, pcy, 18, { color: '#ffb35a', add: true, smin: 40, smax: 180 });
   }
 }
@@ -4189,23 +4199,29 @@ function drawSpores() {
   }
   ctx.globalCompositeOperation = 'source-over';
 }
-function drawMaskIcon(x, y, full, shakeAmt) {      // health: a wick per point; lit = full, smoking stub = lost
-  ctx.save(); ctx.translate(x + (shakeAmt ? rnd(-2, 2) : 0), y + 2); ctx.scale(1.35, 1.35);
-  DS.healthFlame(ctx, 0, 0, { full }); ctx.restore();
-}
 function drawHUD() {
   const p = P;
   ctx.textAlign = 'left';
-  for (let i = 0; i < p.maxMasks; i++) drawMaskIcon(30 + i * 26, 30, i < p.masks, p.maskLost > 0 && i === p.masks);
-  // Lantern fuel
-  const x = 22, y = 50, w = 132, h = 10, f = p.fuel / p.maxFuel;
-  ctx.strokeStyle = '#8a6d44'; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h);
+  // Oil is life: the bar is the lantern's glass. Oil fills it, the beam spends it, it refills up to the refill line;
+  // past the line the glass is cracked (spilled by hits), and the line reaching empty is death.
+  const sh = p.maskLost > 0 ? p.maskLost * 6 : 0, x = 22 + rnd(-sh, sh), y = 28 + rnd(-sh, sh), w = 30 + p.maxFuel * 1.3, h = 14;
+  const ux = v => x + 2 + (w - 4) * v / p.maxFuel, capX = ux(p.cap), low = p.cap <= T.hitOil + 0.01;
+  ctx.fillStyle = 'rgba(6,10,18,.6)'; ctx.fillRect(x, y, w, h);
   ctx.fillStyle = p.burnout ? (Math.floor(time * 4) % 2 ? '#7a3b22' : '#5a2c1a') : p.beamOn ? '#ffd27a' : '#f2b347';
-  ctx.fillRect(x + 2, y + 2, (w - 4) * f, h - 4);
-  if (p.burnout) { ctx.fillStyle = '#e9dcb8'; ctx.fillRect(x + 2 + (w - 4) * T.burnoutRelight / p.maxFuel - 1, y - 2, 2, h + 4); }
-  // Embers toward the next wick: coals in a brass bracket
-  DS.drawEmbers(ctx, x + w + 14, y + 5, { n: T.embersPerMask, have: p.embers, time });
-  let ly = 80;
+  ctx.fillRect(x + 2, y + 2, ux(p.fuel) - x - 2, h - 4);
+  if (p.cap < p.maxFuel) {                                 // cracked glass: oil lost to hits, mended at lamps, beacons, embers
+    ctx.fillStyle = 'rgba(60,24,20,.75)'; ctx.fillRect(capX, y + 2, x + w - 2 - capX, h - 4);
+    ctx.strokeStyle = 'rgba(200,170,130,.45)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let cx = capX + 5; cx < x + w - 4; cx += 11) { const k = (cx * 7.3) % 5; ctx.moveTo(cx, y + 2); ctx.lineTo(cx + 3 - k, y + 7); ctx.lineTo(cx + 1 + k * 0.6, y + h - 2); }
+    ctx.stroke();
+    ctx.fillStyle = low ? `rgba(255,120,90,${0.6 + 0.4 * Math.sin(time * 8)})` : '#e9dcb8'; ctx.fillRect(capX - 1, y - 3, 2, h + 6);   // the refill line
+  }
+  if (p.burnout) { ctx.fillStyle = '#e9dcb8'; ctx.fillRect(ux(relightAt(p)) - 1, y - 2, 2, h + 4); }
+  if (p.maskLost > 0) { ctx.fillStyle = `rgba(255,140,90,${p.maskLost})`; ctx.fillRect(x, y, w, h); }
+  ctx.strokeStyle = low ? '#b0583a' : '#8a6d44'; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h);
+  // Embers toward the next mend: coals in a brass bracket
+  DS.drawEmbers(ctx, x + w + 14, y + 7, { n: T.embersPerMask, have: p.embers, time });
+  let ly = 66;
   if (upgrades.prism) {                                    // the prism's current colour
     ctx.fillStyle = hueNow().col; ctx.beginPath(); ctx.moveTo(30, ly - 7); ctx.lineTo(36, ly + 4); ctx.lineTo(24, ly + 4); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(233,220,184,.75)'; ctx.font = `italic 13px ${FONT}`; ctx.fillText(upgrades.hue, 42, ly + 3); ly += 20;
@@ -4578,12 +4594,6 @@ function drawReveal() {
     if (t > 2.2) { ctx.globalAlpha = 0.55 + 0.45 * Math.sin(time * 3); ctx.fillStyle = '#f2c46d'; ctx.font = `italic 14px ${FONT}`; ctx.fillText('Press Jump, E, or tap to continue', cx, 480); }
     ctx.globalAlpha = 1; return;
   }
-  if (r.k === 'mask') {                     // masks row: the new one pops in
-    const n = r.to, x0 = cx - (n - 1) * 15;
-    for (let i = 0; i < n; i++) { const isNew = i >= r.from, sc = isNew ? 1.4 * ease((t - 1.4) / 0.4) : 1.4; if (sc > 0.01) { ctx.save(); ctx.translate(x0 + i * 30, by + 8); ctx.scale(sc, sc); drawMaskIcon(0, 0, true, false); ctx.restore(); } }
-    if (t > 2.2) { ctx.globalAlpha = 0.55 + 0.45 * Math.sin(time * 3); ctx.fillStyle = '#f2c46d'; ctx.font = `italic 14px ${FONT}`; ctx.fillText('Press Jump, E, or tap to continue', cx, 480); }
-    ctx.globalAlpha = 1; return;
-  }
   // fuel gauge growing from old to new capacity
   ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(bx - 3, by - 3, r.to * bw + 6, 20);
   ctx.fillStyle = '#c98a2c'; ctx.fillRect(bx, by, r.from * bw, 14);
@@ -4697,7 +4707,7 @@ const ED_FIELDS = {
             { k: 'swarm', l: 'Swarm count', type: 'num' },
             { k: 'hue', l: 'Colour shield', type: 'select', opts: [['', 'None'], ['red', 'Red'], ['blue', 'Blue']], get: o => o.hue || '' }],
   lore: [{ k: 'title', l: 'Title', type: 'text' }, { k: 'text', l: 'Text', type: 'area' }],
-  upgrades: [{ k: 'kind', l: 'Kind', type: 'select', opts: [['fuel', 'Oil (fuel)'], ['mask', 'Wick (health)'], ['power', 'Lens shard (beam power %)'], ['range', 'Long lens (reach px)'], ['wide', 'Wide lens (half-angle °)'], ['dash', 'Flashstep'], ['blade', 'Light Blade'], ['prism', 'Prism (colours)'], ['line', 'Lightline'], ['ember', 'Ember Shell']] },
+  upgrades: [{ k: 'kind', l: 'Kind', type: 'select', opts: [['fuel', 'Oil (fuel)'], ['mask', 'Wick (+1 hit of oil)'], ['power', 'Lens shard (beam power %)'], ['range', 'Long lens (reach px)'], ['wide', 'Wide lens (half-angle °)'], ['dash', 'Flashstep'], ['blade', 'Light Blade'], ['prism', 'Prism (colours)'], ['line', 'Lightline'], ['ember', 'Ember Shell']] },
              { k: 'amt', l: 'Amount', type: 'num' }, { k: 'name', l: 'Name', type: 'text' }, { k: 'sealed', l: 'Sealed in darkglass', type: 'check' }],
   tanks: [{ k: 'kind', l: 'Kind', type: 'select', opts: [['lens', 'Lens bowl'], ['prism', 'Prism']] },
           { k: 'w', l: 'Width', type: 'num' }, { k: 'h', l: 'Height', type: 'num' },
@@ -5021,7 +5031,7 @@ OFFICIAL = officialMap();
 try { const raw = localStorage.getItem(MAP_KEY);                 // an editor map from an older official map: set it aside
   if (raw && !customMap()) { localStorage.setItem(MAP_OLD_KEY, raw); localStorage.removeItem(MAP_KEY); }
 } catch (e) {}
-window.__lumen = { chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame };
+window.__lumen = { hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame };
 })();
 </script>
 </body>
