@@ -48,7 +48,7 @@ const { chromium } = require('playwright');
       ...Z.upgrades.map(u => ({ n: u.name + (u.boss ? ` (after ${u.boss})` : ''), x: u.x, y: u.gy - 1, kind: u.kind })),
       ...Z.beacons.map(o => ({ n: 'beacon', x: o.x, y: o.gy - 1 })), ...Z.lamps.map(o => ({ n: 'lamp', x: o.x, y: o.gy - 1 })),
       ...Z.lore.map(o => ({ n: 'log: ' + o.title, x: o.x, y: o.gy - 1 })),
-      ...Z.bosses.map(o => ({ n: 'arena: ' + o.id, x: o.gates[0][0], y: o.gates[0][3], boss: true })),
+      ...Z.bosses.map(o => ({ n: 'arena: ' + o.id, x: o.entry ? o.entry[0] : o.gates[0][0], y: o.entry ? o.entry[1] : o.gates[0][3], boss: true })),
     ];
     console.log(`\n== ${Z.name} (${id}) ==`);
     for (const it of items) {

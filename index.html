@@ -224,6 +224,9 @@ const TDEF = [
   {g:'Light'},
   {k:'lanternRadius',v:150,  min:80,  max:300,  s:5,    l:'Lantern radius (px)'},
   {k:'coldDrain',    v:6,    min:0,   max:30,   s:0.5,  l:'Cold sea: oil drained per second'},
+  {k:'lensDrain',    v:70,   min:0,   max:120,  s:1,    l:'Dark Lens: oil its beam drinks per second'},
+  {k:'lensBite',     v:0.7,  min:0.2, max:4,    s:0.1,  l:'Dark Lens: seconds in its beam, lantern empty, per hit'},
+  {k:'lensSweep',    v:0.5,  min:0.1, max:2,    s:0.05, l:'Dark Lens: sweep speed'},
   {k:'coldBite',     v:1.8,  min:0.3, max:6,    s:0.1,  l:'Cold sea: seconds per hit once empty'},
   {k:'moonlight',    v:0.32, min:0,   max:0.9,  s:0.01, l:'Moonlight (open sky lifts the dark)'},
   {k:'darkness',     v:0.79, min:0.5, max:1,    s:0.01, l:'Darkness opacity'},
@@ -240,7 +243,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.50.0';
+const VERSION = '0.51.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -369,7 +372,7 @@ function pollPad() {
 let W = 400, H = 200;   // the current zone's size: set by loadMap (the old caves are 400×200)
 const IW = 268, IH = 132, SX = 66, SY = 34;   // the inner world (coast + first regions) is built IW×IH, then placed at (SX, SY)
 const OX = 64, OY = 40;   // where the original coast sits inside the inner world
-let grid, DOOR = null, SKY = false, SEA_ROW = 0, skyTop = null, PASS_DEF = [], LIGHTHOUSE = null;
+let grid, DOOR = null, SKY = false, SEA_ROW = 0, skyTop = null, PASS_DEF = [], LIGHTHOUSE = null, WINDOWS = [];
 function buildOfficialGrid() {
   grid = []; for (let y = 0; y < H; y++) grid.push(new Array(W).fill('#'));
   const R = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) grid[y][x] = c; };
@@ -509,6 +512,7 @@ const ISLES = {
         text: "My mother kept this light for thirty years. She said the worst nights were never the storms. They were the fog, when the beam goes nowhere and you sound the horn instead, over and over, until morning." },
     ],
     lighthouse: { x: 162, gy: 27 },
+    passages: [{ x: 162, gy: 27, to: 'tower', label: 'Enter the lighthouse', kind: 'tower', need: 5 }],   // opens when all five lamps burn
     areas: [
       { name: 'Landfall Beach', x0: 0, x1: 47, y0: 0, y1: ISLE_H - 1, theme: 'isle', tier: 1 },
       { name: 'The Old Ruins', x0: 48, x1: 75, y0: 0, y1: ISLE_H - 1, theme: 'isle', tier: 1 },
@@ -578,6 +582,38 @@ const ISLES = {
   }),
 };
 const ZONE_ORDER = ['isle', 'gale', 'rime', 'ember', 'reef'];
+/* The lighthouse (island plan phase 4): its own zone, entered by the door at the foot of the tower once all five lamps burn.
+   A shaft of stone: the entrance hall, a stair of ledges up to a landing, and above it the lamp room where the Dark Lens
+   turns. The landing's hole is the arena's gate. The Night Tide (phase 2 of the finale) comes later. */
+const TOWER_W = 32, TOWER_H = 96, ISLE_BOSSES = ['warden', 'mother', 'roc', 'forge', 'eel'];
+function buildTower() {
+  const w = TOWER_W, h = TOWER_H, g = Array.from({ length: h }, () => new Array(w).fill('#'));
+  const R = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (y > 0 && y < h - 1 && x > 0 && x < w - 1) g[y][x] = c; };
+  R(2, 6, 29, 86, '.');                                       // the shaft; floor at row 87
+  R(2, 48, 29, 48, '#'); R(13, 48, 18, 48, '.');               // the landing, and the hole up into the lamp room
+  const stair = (rowTop, ks) => ks.forEach((k, i) => R(3 + k * 4, rowTop + i * 3, 6 + k * 4, rowTop + i * 3, '#'));
+  stair(51, [3, 2, 1, 0, 1, 2, 3, 4, 5, 4, 3, 2]);            // rows 51..84: the lower stair, its top under the hole
+  stair(18, [3, 2, 1, 0, 1, 2, 3, 4, 5, 4]);                  // rows 18..45: the stair in the lamp room, its top under the lens
+  return {
+    v: 1, w, h, sky: false, name: 'The Lighthouse', rows: g.map(r => r.join('')), spawn: { x: 6, gy: 87 }, dock: { x: 6, gy: 87 },
+    beacons: [{ x: 10, gy: 87 }, { x: 6, gy: 48 }], lamps: [{ x: 22, gy: 87 }], pools: [], tanks: [], mirrors: [], tides: [], hooks: [],
+    enemies: [{ t: 'wisp', x: 9, y: 70 }, { t: 'wisp', x: 23, y: 60 }, { t: 'wing', x: 16, y: 76 }],
+    upgrades: [],
+    lore: [
+      { x: 15, gy: 87, title: "Keeper's Log: The Stair",
+        text: "One hundred and twelve steps. I counted them every night for a year, carrying the oil up.\nThe old keepers say the tower is taller inside than out. I have stopped arguing with them." },
+      { x: 24, gy: 48, title: 'Chalk on the Landing',
+        text: "Do not look at the lens when it turns toward you.\nIt is not lit. It is the other thing: it gathers the dark the way it used to gather the flame.\nStay under the steps when it sweeps. When it takes aim, move. Strike the cracked glass when it rests, each pane with its own colour." },
+    ],
+    bosses: [{ id: 'lens', kind: 'lens', x: 16, y: 11, arena: [2, 7, 29, 45], gates: [[13, 48, 18, 48]], entry: [17, 17] }],
+    passages: [
+      { x: 4, gy: 87, to: 'isle', tx: 162, tgy: 27, label: 'Leave the lighthouse', kind: 'door' },
+      { x: 17, gy: 18, to: null, label: 'The great lamp', kind: 'lamp', after: 'lens' },
+    ],
+    windows: [[3, 80], [28, 66], [3, 56], [28, 38], [3, 28], [28, 16]],
+    areas: [{ name: 'The Lighthouse', x0: 0, x1: w - 1, y0: 0, y1: h - 1, theme: 'tower', tier: 3 }],
+  };
+}
 function shiftMap(m, dx, dy) {
   const mv = o => { if (!o) return; o.x += dx; if ('y' in o) o.y += dy; if ('gy' in o) o.gy += dy; };
   mv(m.spawn); mv(m.src); mv(m.cry);
@@ -834,7 +870,7 @@ function loadMap(m) {
   for (let y = 0; y < H; y++) { const row = (m.rows[y] || '').padEnd(W, '#').slice(0, W).split(''); grid.push(row.map(c => '#.~=GDSIRBFK'.includes(c) ? c : c === 'w' ? '.' : '#')); }
   for (let x = 0; x < W; x++) { if (!SKY) grid[0][x] = '#'; grid[H - 1][x] = '#'; }   // an open-sky zone has no roof and no side walls
   if (!SKY) for (let y = 0; y < H; y++) { grid[y][0] = grid[y][W - 1] = '#'; }
-  PASS_DEF = clone(m.passages || []); LIGHTHOUSE = m.lighthouse ? { ...m.lighthouse } : null;
+  PASS_DEF = clone(m.passages || []); LIGHTHOUSE = m.lighthouse ? { ...m.lighthouse } : null; WINDOWS = clone(m.windows || []);
   calcSkyTop();
   SPAWN = { x: m.spawn.x * TILE + 7, y: m.spawn.gy * TILE - 28 };
   BEACON_DEF = clone(m.beacons || []); LAMP_DEF = clone(m.lamps || []); POOL_DEF = clone(m.pools || []);
@@ -1242,7 +1278,12 @@ function newGame() {
   beam = { pts: [], hit: false };
   prerenderLevel();
   snapCam();
+  if (FINALE_TEST) {                        // ?finale in the address: start inside the lighthouse with every lamp and ability (for playtests)
+    bossesDown = new Set(ISLE_BOSSES); Object.assign(upgrades, { dash: true, blade: true, prism: true, line: true, ember: true }); syncAbilityUI();
+    goZone('tower'); toast('Finale test: all five lamps burn, every ability is yours.', 3);
+  }
 }
+const FINALE_TEST = /[?&]finale\b/.test(location.search);
 
 /* =====================================================================
    Zones: the archipelago is several maps, each its own size (the island, and for now the old caves).
@@ -1280,15 +1321,17 @@ function goZone(id, tx, tgy) {
   areaName = ''; areaCard = null; bgCol = null; chartCv = null; chartDirty = true;
   flushChunks(); snapCam(); fade = 1;
 }
-const passageNear = () => { const pcx = P.x + P.w / 2, pcy = P.y + P.h / 2; return PASS_DEF.find(q => Math.abs((q.x + 0.5) * TILE - pcx) < 34 && Math.abs((q.gy - 0.5) * TILE - pcy) < 44); };
+const passageNear = () => { const pcx = P.x + P.w / 2, pcy = P.y + P.h / 2; return PASS_DEF.find(q => (!q.after || bossesDown.has(q.after)) && Math.abs((q.x + 0.5) * TILE - pcx) < 34 && Math.abs((q.gy - 0.5) * TILE - pcy) < 44); };
 function usePassage(q) {
+  if (q.kind === 'lamp') { toast('The lens is clear again. Far below, the sea is rising.', 3.4); return; }
+  if (q.need && lighthouseProgress() < q.need) { const n = lighthouseProgress(); toast(`The door will not open. ${n ? n + ' of 5 lamps burn' : 'The lamp room is dark'}. Each guardian of the isles holds one.`, 3.4); return; }
   if (!q.to) { toast(q.msg || 'Not yet.', 2.6); return; }
   if (q.to === '*') { if (boss) return; const list = ZONE_ORDER.filter(id => id !== zoneId); sail = { list, sel: 0, hu: false, hd: false }; P.beamOn = false; P.vx = 0; toasts = []; return; }
   if (boss) return;
   goZone(q.to, q.tx, q.tgy);
 }
 // How far the lighthouse has come back to life. Placeholder: one lamp per fallen boss (kept behind this one hook so it can change).
-const lighthouseProgress = () => Math.min(5, bossesDown.size);
+const lighthouseProgress = () => ISLE_BOSSES.filter(id => bossesDown.has(id)).length;
 
 /* =====================================================================
    Physics
@@ -2364,6 +2407,7 @@ const BOSS_INFO = {
   roc:    { name: 'The Gale Roc', hue: '#c8a8ff' },
   forge:  { name: 'The Forgeheart', hue: '#ff9a5a' },
   eel:    { name: 'The Lightless', hue: '#8ab8ff' },
+  lens:   { name: 'The Dark Lens', hue: '#c8c0ff' },
 };
 function bossPart(kind, cx, cy, w, h, hp, extra) {
   return { type: 'boss', boss: true, kind, x: cx - w / 2, y: cy - h / 2, w, h, hp, maxHp: hp, vx: 0, vy: 0, dir: -1, stun: 0, flash: 0, wind: 0, lungeCD: 0, beamT: 0,
@@ -2386,11 +2430,13 @@ function tickBosses(dt) {
 function startBoss(d) {
   const cx = (d.x + 0.5) * TILE, cy = (d.y + 0.5) * TILE;
   boss = { def: d, t: 0, parts: [], marks: [], gateTiles: [], phase: 1, cd: 2, st: 0, state: 'intro', minions: [] };
+  const b0 = () => Object.assign(boss, { rot: 0, sw: 0, st: 1.4, expo: 0, beams: [], flashT: 0 });
   for (const [x0, y0, x1, y1] of d.gates) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (grid[y][x] === '.') { grid[y][x] = 'X'; boss.gateTiles.push([x, y]); }
   if (d.kind === 'warden') boss.parts.push(bossPart('warden', cx, cy, 52, 52, 30, { vuln: 0.35 }));
   if (d.kind === 'roc') boss.parts.push(bossPart('roc', cx, cy, 64, 34, 44, { vuln: 0.6 }));
   if (d.kind === 'forge') boss.parts.push(bossPart('forge', cx, cy, 60, 60, 46, { vuln: 0.25 }));
   if (d.kind === 'eel') boss.parts.push(bossPart('eel', cx, cy, 40, 30, 50, { vuln: 0.6, hue: 'blue' }));
+  if (d.kind === 'lens') { b0(); ['red', 'blue', 'white'].forEach((hue, idx) => boss.parts.push(bossPart('facet', cx, cy, 24, 24, 12, { vuln: 0.35, hue, idx }))); }
   if (d.kind === 'mother') for (const [ox, oy] of [[-7, 13], [0, 12], [7, 13]]) boss.parts.push(bossPart('sac', cx + ox * TILE, cy + oy * TILE, 26, 30, 10, { vuln: 0.2, open: false, ay: cy + oy * TILE }));
   enemies.push(...boss.parts);
   P.beamOn = false; addShake(8); toasts = [];
@@ -2404,7 +2450,7 @@ function endBoss(win) {
     for (const e of boss.parts) burst(e.x + e.w / 2, e.y + e.h / 2, 60, { color: BOSS_INFO[d.kind].hue, add: true, smin: 80, smax: 420, lmin: 0.5, lmax: 1.4 });
     for (const u of upgs) if (u.boss === d.id) { u.free = true; burst(u.px, u.py, 40, { color: '#fff2d0', add: true, smin: 60, smax: 260, lmin: 0.4, lmax: 1 }); }
     for (let i = 0; i < 6; i++) embers.push({ x: (d.x + rnd(-3, 3)) * TILE, y: d.y * TILE, w: 6, h: 6, vx: rnd(-120, 120), vy: -rnd(100, 240), t: 0, life: 15 });
-    toast(`${BOSS_INFO[d.kind].name} is extinguished. What it guarded is yours.`, 3.6);
+    toast(d.kind === 'lens' ? 'The Dark Lens shatters into clean glass. Climb to the great lamp.' : `${BOSS_INFO[d.kind].name} is extinguished. What it guarded is yours.`, 3.6);
   }
   boss = null; windForce = 0;
 }
@@ -2417,7 +2463,58 @@ function fan(x, y, n, spread, speed, kind) {
 }
 const arenaPx = d => ({ x0: d.arena[0] * TILE, y0: d.arena[1] * TILE, x1: (d.arena[2] + 1) * TILE, y1: (d.arena[3] + 1) * TILE });
 function aiBoss(e, dt) { e.flash -= 0; }   // bosses are driven from BOSS_AI (one brain per fight)
+const LENS_R = 74;                                  // the Dark Lens's rim, where its facets ride
+const lensRay = (x, y, a) => { const dx = Math.cos(a), dy = Math.sin(a); for (let s = LENS_R; s < 1600; s += 8) if (blocksLight(Math.floor((x + dx * s) / TILE), Math.floor((y + dy * s) / TILE))) return s; return 1600; };
 const BOSS_AI = {
+  /* The Dark Lens: the lighthouse's own lens, gone wrong. It turns at the top of the tower and gathers the dark the way it
+     once gathered the flame. Its sweeping beam drinks your oil (hide under the steps: stone stops it); then it gathers and
+     flashes the whole shaft (be in shadow), and rests with its three facets cracked open. Each facet is one colour of glass
+     and burns only under that hue (the Prism). Facets ride the turning rim: they come lowest at the bottom of the turn. */
+  lens(b, dt) {
+    const d = b.def, cx = (d.x + 0.5) * TILE, cy = (d.y + 0.5) * TILE, A = arenaPx(d), pcx = P.x + P.w / 2, pcy = P.y + P.h / 2;
+    const alive = b.parts.filter(e => !e.dead), ph2 = b.phase === 2;
+    if (alive.length <= 2 && !ph2) { b.phase = 2; toast('The lens cracks. It turns faster now.', 2.4); }
+    b.rot += dt * (b.state === 'cool' ? 0.25 : ph2 ? 0.85 : 0.6); b.st -= dt; b.flashT = Math.max(0, b.flashT - dt); if (b.strike && (b.strike.t -= dt) <= 0) b.strike = null;
+    for (const e of b.parts) { const a = b.rot + e.idx * Math.PI * 2 / 3; e.x = cx + Math.cos(a) * LENS_R - e.w / 2; e.y = cy + Math.sin(a) * LENS_R - e.h / 2; e.vx = e.vy = 0; e.vuln = b.state === 'cool' ? 2.2 : 0.35; }
+    b.beams = [];
+    if (b.state === 'intro') { if (b.st <= 0) { b.state = 'sweep'; b.st = 5; } return; }
+    if (b.state === 'sweep') {
+      b.sw += dt * T.lensSweep * (ph2 ? 1.35 : 1);
+      const angs = [Math.PI / 2 + 1.25 * Math.sin(b.sw)]; if (ph2) angs.push(Math.PI / 2 + 1.25 * Math.sin(b.sw + 2.4));
+      let hit = false;
+      for (const a of angs) {
+        const len = lensRay(cx, cy, a); b.beams.push({ a, len });
+        const pa = Math.atan2(pcy - cy, pcx - cx), dist = Math.hypot(pcx - cx, pcy - cy), da = Math.atan2(Math.sin(pa - a), Math.cos(pa - a));
+        if (Math.abs(da) < 0.05 + 14 / Math.max(dist, 1) && dist < len + 8) hit = true;
+      }
+      if (hit) {
+        P.fuel = Math.max(0, P.fuel - T.lensDrain * dt); P.regenT = Math.max(P.regenT, 0.6); b.expo += dt;
+        if (!b.drainSeen) { b.drainSeen = true; toast('Its beam drinks your oil. Stone stops it.', 2.6); }
+        if (Math.random() < dt * 30) particles.push({ x: pcx + rnd(-8, 8), y: pcy + rnd(-10, 10), vx: (cx - pcx) * 0.6, vy: (cy - pcy) * 0.6, life: 0.5, max: 0.5, size: rnd(1, 2), color: '#c8c0ff', g: 0, add: true, drag: 0 });
+        if (P.fuel <= 0 && b.expo > T.lensBite) { b.expo = 0; hurtPlayer(cx); }
+      } else b.expo = Math.max(0, b.expo - dt);
+      if (ph2 && (b.cd -= dt) <= 0) {           // the cracked lens sheds glass
+        b.cd = 2.4;
+        for (let i = 0; i < 3; i++) { const x = clamp(pcx + (i - 1) * 90 + rnd(-20, 20), A.x0 + 20, A.x1 - 20); bossMark(x, A.y0, 0.9 + i * 0.1, () => globs.push({ kind: 'shard', x, y: A.y0 + 60, vx: 0, vy: 380, life: 4 })); }
+      }
+      if (b.st <= 0) { b.state = 'gather'; b.st = b.gmax = ph2 ? 1.05 : 1.3; b.aim = { x: pcx, y: pcy }; if (!b.gatherSeen) { b.gatherSeen = true; toast('It takes aim. Get out of the line!', 2); } }
+      return;
+    }
+    if (b.state === 'gather') {
+      if (b.st > b.gmax * 0.45) { b.aim.x = approach(b.aim.x, pcx, 260 * dt); b.aim.y = approach(b.aim.y, pcy, 260 * dt); }   // it tracks you, then the aim sets
+      if (Math.random() < dt * 40) { const a = rnd(0, 6.28), r = rnd(120, 260); particles.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, vx: -Math.cos(a) * r * 1.6, vy: -Math.sin(a) * r * 1.6, life: 0.6, max: 0.6, size: rnd(1, 2.2), color: '#d8d0ff', g: 0, add: true, drag: 0 }); }
+      if (b.st <= 0) {
+        const a = Math.atan2(b.aim.y - cy, b.aim.x - cx), len = lensRay(cx, cy, a), dx = Math.cos(a), dy = Math.sin(a), along = (pcx - cx) * dx + (pcy - cy) * dy;
+        b.strike = { a, len, t: 0.45 }; b.flashT = 0.25; addShake(10); burst(cx + dx * len, cy + dy * len, 24, { color: '#d8d0ff', add: true, smin: 60, smax: 260, lmin: 0.3, lmax: 0.6 });
+        if (along > 0 && along < len + 10 && Math.abs((pcx - cx) * dy - (pcy - cy) * dx) < 30) { hurtPlayer(cx); P.fuel = Math.max(0, P.fuel - 30); }
+        b.state = 'cool'; b.st = ph2 ? 2.4 : 3;
+        for (const e of alive) burst(e.x + e.w / 2, e.y + e.h / 2, 14, { color: HUES[e.hue].col, add: true, smin: 40, smax: 180, lmin: 0.3, lmax: 0.6 });
+        if (!b.coolSeen) { b.coolSeen = true; toast('Its facets crack open. Burn each with its own colour.', 3); }
+      }
+      return;
+    }
+    if (b.state === 'cool' && b.st <= 0) { b.state = 'sweep'; b.st = ph2 ? 4.2 : 5.2; b.cd = 1; }
+  },
   /* The Rime Warden: a crown of ice around a cold heart. Its shell turns most light; after each dive it
      cracks open on the floor for a moment. Shards, falling icicles, and (when hurt) small wisps. */
   warden(b, dt) {
@@ -2597,7 +2694,23 @@ function drawBoss(e) {
   const f = BART.BODY[e.kind]; if (f) f(e);
   ctx.restore();
 }
+/* The Dark Lens: a great Fresnel lens of black glass hung in its brass frame; rings, ribs that turn with it. Clear once beaten. */
+function drawLens(cx, cy, rot, mode) {
+  if (!inView(cx, cy, 200)) return;
+  const R = LENS_R + 14, c = ctx;
+  c.strokeStyle = '#3a3428'; c.lineWidth = 3; c.beginPath(); c.moveTo(cx - 30, cy - R - 60); c.lineTo(cx - 10, cy - R); c.moveTo(cx + 30, cy - R - 60); c.lineTo(cx + 10, cy - R); c.stroke();   // the frame it hangs from
+  const g = c.createRadialGradient(cx - R * 0.3, cy - R * 0.35, 4, cx, cy, R);
+  if (mode === 'clear') { g.addColorStop(0, 'rgba(230,236,255,.35)'); g.addColorStop(1, 'rgba(120,140,190,.18)'); }
+  else { g.addColorStop(0, mode === 'gather' ? '#2a2440' : '#1b1d2b'); g.addColorStop(0.7, '#0b0c14'); g.addColorStop(1, '#050609'); }
+  c.fillStyle = g; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
+  c.strokeStyle = mode === 'clear' ? 'rgba(220,230,255,.35)' : 'rgba(140,150,200,.16)'; c.lineWidth = 1.5;
+  for (const r of [R * 0.28, R * 0.47, R * 0.63, R * 0.8]) { c.beginPath(); c.arc(cx, cy, r, 0, 7); c.stroke(); }
+  c.beginPath(); for (let i = 0; i < 7; i++) { const a = rot * 0.5 + i * Math.PI * 2 / 7 + (i % 3) * 0.06; c.moveTo(cx + Math.cos(a) * R * 0.28, cy + Math.sin(a) * R * 0.28); c.lineTo(cx + Math.cos(a) * R * 0.97, cy + Math.sin(a) * R * 0.97); } c.stroke();
+  c.strokeStyle = '#4a4232'; c.lineWidth = 5; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.stroke();                                  // brass rim
+  c.strokeStyle = 'rgba(200,180,130,.35)'; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, R - 1, Math.PI * 1.05, Math.PI * 1.7); c.stroke();   // lit from above
+}
 function drawDormantBosses() {                       // before the fight the arena already shows what waits there
+  for (const d of BOSS_DEF) if (d.kind === 'lens') drawLens((d.x + 0.5) * TILE, (d.y + 0.5) * TILE, boss && boss.def === d ? boss.rot : time * 0.1, bossesDown.has(d.id) ? 'clear' : boss && boss.def === d && boss.state === 'gather' ? 'gather' : 'dark');
   for (const d of BOSS_DEF) {
     if (bossesDown.has(d.id) || (boss && boss.def === d)) continue;
     const cx = (d.x + 0.5) * TILE, cy = (d.y + 0.5) * TILE;
@@ -2613,6 +2726,8 @@ function drawDormantBosses() {                       // before the fight the are
     } else if (d.kind === 'eel') {
       const ex = cx + Math.cos(time * 0.4) * 90, ey = cy + Math.sin(time * 0.7) * 50;
       ctx.fillStyle = `rgba(160,200,255,${0.25 + 0.4 * br})`; ctx.fillRect(ex, ey, 3, 2); ctx.fillRect(ex + 8, ey, 3, 2);
+    } else if (d.kind === 'lens') {
+      ['red', 'blue', 'white'].forEach((hue, idx) => { const a = time * 0.1 + idx * Math.PI * 2 / 3; ctx.save(); ctx.translate(cx + Math.cos(a) * LENS_R, cy + Math.sin(a) * LENS_R); BART.BODY.facet({ hue, t: time, flash: 0, vuln: 0.35 }); ctx.restore(); });
     } else if (d.kind === 'roc') {
       ctx.save(); ctx.translate(251.5 * TILE, 22 * TILE - 16); ctx.scale(0.7, 0.7); BART.roc({ t: time, state: 'perch', flash: 0, dir: -1, fv: -1 }); ctx.restore();
     }
@@ -2636,6 +2751,30 @@ function drawBossGlow() {
       ctx.lineTo(A.x1, A.y1); ctx.fill();
     }
     for (const q of boss.pillars || []) { const k = q.t / 0.7, g = ctx.createLinearGradient(q.x - 22, 0, q.x + 22, 0); g.addColorStop(0, 'rgba(255,90,30,0)'); g.addColorStop(0.5, `rgba(255,220,140,${0.9 * k})`); g.addColorStop(1, 'rgba(255,90,30,0)'); ctx.fillStyle = g; ctx.fillRect(q.x - 22, A.y0, 44, A.y1 - A.y0); }
+  }
+  if (boss.def.kind === 'lens') {
+    const d = boss.def, cx = (d.x + 0.5) * TILE, cy = (d.y + 0.5) * TILE;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const { a, len } of boss.beams) {             // a cold violet blade of light that eats warmth
+      const w0 = 10, w1 = 10 + len * 0.05, dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx, x0 = cx + dx * LENS_R, y0 = cy + dy * LENS_R, x1 = cx + dx * len, y1 = cy + dy * len;
+      const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(200,190,255,.5)'); g.addColorStop(1, 'rgba(120,100,220,.12)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0 + nx * w0, y0 + ny * w0); ctx.lineTo(x1 + nx * w1, y1 + ny * w1); ctx.lineTo(x1 - nx * w1, y1 - ny * w1); ctx.lineTo(x0 - nx * w0, y0 - ny * w0); ctx.fill();
+      ctx.strokeStyle = 'rgba(235,230,255,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      glow(x1, y1, 40, 'rgba(170,150,255,.3)');
+    }
+    if (boss.state === 'gather' && boss.aim) {          // the aim: a thin flickering line, then it sets and brightens
+      const k = 1 - boss.st / boss.gmax, a = Math.atan2(boss.aim.y - cy, boss.aim.x - cx), len = lensRay(cx, cy, a), set = boss.st < boss.gmax * 0.45;
+      glow(cx, cy, 50 + 110 * k, `rgba(190,170,255,${0.15 + 0.3 * k})`);
+      ctx.strokeStyle = `rgba(225,215,255,${set ? 0.35 + 0.4 * (0.5 + 0.5 * Math.sin(time * 40)) : 0.12 + 0.12 * Math.sin(time * 25)})`; ctx.lineWidth = set ? 3 : 1.5;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * LENS_R, cy + Math.sin(a) * LENS_R); ctx.lineTo(cx + Math.cos(a) * len, cy + Math.sin(a) * len); ctx.stroke();
+    }
+    if (boss.strike) {
+      const { a, len, t } = boss.strike, dx = Math.cos(a), dy = Math.sin(a), k = t / 0.45;
+      ctx.strokeStyle = `rgba(200,185,255,${0.5 * k})`; ctx.lineWidth = 60 * k; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx + dx * LENS_R, cy + dy * LENS_R); ctx.lineTo(cx + dx * len, cy + dy * len); ctx.stroke();
+      ctx.strokeStyle = `rgba(250,248,255,${0.9 * k})`; ctx.lineWidth = 12 * k; ctx.stroke(); ctx.lineCap = 'butt';
+    }
+    if (boss.flashT > 0) { ctx.fillStyle = `rgba(220,210,255,${boss.flashT * 0.7})`; ctx.fillRect(cam.x - 50, cam.y - 50, VW + 100, VH + 100); }
+    ctx.restore();
   }
   if (boss.def.kind === 'eel') {
     const e = boss.parts[0]; if (e.dead) return;
@@ -3019,6 +3158,7 @@ const THEMES = {
 THEMES.isle = { deep: ['#0a1416', '#0b1618'], fill: ['#152320', '#182824'], crack: 'rgba(2,8,6,.5)', side: 'rgba(110,150,130,.28)', topA: '110,150,110', top: '#6f9a6a', blade: '#4f7a55', blades: 3, bladeH: 10,
   sky: ['#0b1530', '#08102a', '#050a1a'], hills: ['#0c1a22', '#0a151c'], tower: 0, bg: 'rock' };
 THEMES.wood = { ...THEMES.isle, fill: ['#12201a', '#15251e'], topA: '90,140,100', top: '#5a8a5e', blade: '#3f6e4a', blades: 4, bladeH: 17 };
+THEMES.tower = { ...THEMES.vault, deep: ['#0e1014', '#101217'], fill: ['#24252a', '#292a30'], crack: 'rgba(6,6,8,.5)', side: 'rgba(150,150,170,.25)', topA: '150,150,165', top: '#8a8a96', blade: '#5a5a66', blades: 0, bladeH: 0, ceil: 0, bg: 'col', shafts: '170,180,220' };
 const themeAt = (tx, ty) => { const a = areaAt(tx, ty); return THEMES[(a && a.theme) || 'shore'] || THEMES.shore; };
 const CHUNK = 16, CHUNK_KEEP = 32;      // chunks are drawn on first sight and the least recently used are dropped
 let chunkCache = new Map();
@@ -3332,6 +3472,9 @@ function drawPassages() {
       ctx.fillStyle = '#4b4f52'; ctx.fillRect(bx - 21, by - 44, 7, 44); ctx.fillRect(bx + 14, by - 44, 7, 44); ctx.fillRect(bx - 25, by - 51, 50, 8);
       ctx.fillStyle = '#6b6f70'; ctx.fillRect(bx - 25, by - 51, 50, 2);
       ctx.fillStyle = '#1a1d22'; for (let i = 0; i < 3; i++) ctx.fillRect(bx - 13 + i * 2, by - 10 - i * 9, 26 - i * 4, 3);
+    } else if (q.kind === 'door') {                // the lighthouse door from inside: an arch of night sky
+      ctx.fillStyle = '#0a1226'; ctx.beginPath(); ctx.moveTo(bx - 13, by); ctx.lineTo(bx - 13, by - 30); ctx.arc(bx, by - 30, 13, Math.PI, 0); ctx.lineTo(bx + 13, by); ctx.fill();
+      ctx.strokeStyle = '#4a4a52'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(bx - 15, by); ctx.lineTo(bx - 15, by - 30); ctx.arc(bx, by - 30, 15, Math.PI, 0); ctx.lineTo(bx + 15, by); ctx.stroke();
     } else if (q.kind === 'boat') {                // a rowboat tied off the end of the pier
       const x = (q.side || 1) < 0 ? bx - 118 : bx + 46, y = SEA_ROW * TILE + 2 + Math.sin(time * 1.4) * 2;
       ctx.fillStyle = '#3b2b1c'; ctx.beginPath(); ctx.moveTo(x - 34, y - 10); ctx.lineTo(x + 34, y - 12); ctx.quadraticCurveTo(x + 26, y + 8, x + 8, y + 8); ctx.lineTo(x - 18, y + 8); ctx.quadraticCurveTo(x - 30, y + 4, x - 34, y - 10); ctx.fill();
@@ -3342,6 +3485,13 @@ function drawPassages() {
   }
 }
 function drawPassageGlow() {
+  for (const [wx, wy] of WINDOWS) {                // slit windows in the tower: moonlight, nothing more
+    const x = (wx + 0.5) * TILE, y = wy * TILE; if (!inView(x, y, 120)) continue;
+    ctx.fillStyle = 'rgba(120,150,210,.55)'; ctx.fillRect(x - 4, y - 18, 8, 36); ctx.fillStyle = 'rgba(200,215,250,.5)'; ctx.fillRect(x - 1, y - 14, 2, 28);
+    glow(x, y, 46, 'rgba(120,150,220,.12)');
+  }
+  for (const d of BOSS_DEF) if (d.kind === 'lens' && bossesDown.has(d.id)) glow((d.x + 0.5) * TILE, (d.y + 0.5) * TILE, 130, `rgba(225,232,255,${0.12 + 0.03 * Math.sin(time * 1.5)})`);   // the clean lens catches what light there is
+  for (const q of PASS_DEF) if (q.kind === 'door') { const bx = (q.x + 0.5) * TILE, by = q.gy * TILE; if (inView(bx, by, 120)) glow(bx, by - 24, 50, 'rgba(120,150,220,.16)'); }
   for (const q of PASS_DEF) { if (q.kind !== 'up') continue; const bx = (q.x + 0.5) * TILE, by = q.gy * TILE; if (!inView(bx, by - 100, 160)) continue;
     const g = ctx.createLinearGradient(0, by - 220, 0, by); g.addColorStop(0, 'rgba(160,185,230,0)'); g.addColorStop(1, 'rgba(160,185,230,.16)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(bx - 10, by - 220); ctx.lineTo(bx + 10, by - 220); ctx.lineTo(bx + 26, by); ctx.lineTo(bx - 26, by); ctx.fill(); }
@@ -4060,6 +4210,15 @@ function eel(e, cx, cy) {
 const BODY = { warden, roc, forge, sac }, GLOW = { warden: wardenGlow, roc: rocGlow, forge: forgeGlow, sac: sacGlow };
 return { BODY, GLOW, eel, motherShelf, warden, roc, forge, sac };
 })();
+// A facet of the Dark Lens: a shard of coloured glass set in its rim, cracked, with a crack that opens when the lens rests.
+BART.BODY.facet = e => {
+  const col = HUES[e.hue].col, rgb = hexRGB(col), open = e.vuln > 1, c = ctx, s = 13;
+  const g = c.createLinearGradient(0, -s, 0, s); g.addColorStop(0, `rgba(${rgb},.9)`); g.addColorStop(0.5, `rgba(${rgb},.35)`); g.addColorStop(1, 'rgba(8,8,14,.95)');
+  c.fillStyle = e.flash > 0 ? '#ffffff' : g; c.beginPath(); c.moveTo(0, -s); c.lineTo(s * 0.8, -2); c.lineTo(s * 0.45, s); c.lineTo(-s * 0.55, s * 0.85); c.lineTo(-s * 0.85, -3); c.closePath(); c.fill();
+  c.strokeStyle = open ? 'rgba(255,255,255,.9)' : 'rgba(10,10,16,.8)'; c.lineWidth = open ? 2 : 1.2;
+  c.beginPath(); c.moveTo(-2, -s + 3); c.lineTo(2, -2); c.lineTo(-3, 4); c.lineTo(1, s - 2); c.moveTo(2, -2); c.lineTo(s * 0.6, 3); c.stroke();
+};
+BART.GLOW.facet = e => { const rgb = hexRGB(HUES[e.hue].col), k = e.vuln > 1 ? 0.55 + 0.2 * Math.sin(time * 10) : 0.12; glow(0, 0, e.vuln > 1 ? 38 : 22, `rgba(${rgb},${k})`); };
 function drawEnemy(e) {
   turnTick(e); turnDraw(e, drawEnemyBody);
   if (e.hue) {                                                    // a shell of coloured light
@@ -5372,11 +5531,11 @@ function drawEditor() {
   ctx.fillStyle = '#d9e6ea'; ctx.font = '12px system-ui'; ctx.textAlign = 'right';
   ctx.fillText(`${toolName}   ·   tile ${ed.hover ? ed.hover.x + ', ' + ed.hover.y : '-'}   ·   zoom ${Math.round(z * 100)}%   ·   M play   F play here`, VW - 12, VH - 9);
 }
-OFFICIAL = officialMap(); for (const id of ZONE_ORDER) ZONES[id] = ISLES[id]();
+OFFICIAL = officialMap(); for (const id of ZONE_ORDER) ZONES[id] = ISLES[id](); ZONES.tower = buildTower();
 try { const raw = localStorage.getItem(MAP_KEY);                 // an editor map from an older official map: set it aside
   if (raw && !customMap()) { localStorage.setItem(MAP_OLD_KEY, raw); localStorage.removeItem(MAP_KEY); }
 } catch (e) {}
-window.__lumen = { hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: ZONE_ORDER }), get zone() { return zoneId; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
+window.__lumen = { hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: [...ZONE_ORDER, 'tower'] }), get zone() { return zoneId; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
 })();
 </script>
 </body>
