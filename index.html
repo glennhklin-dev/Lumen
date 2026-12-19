@@ -42,28 +42,6 @@
   #tune .btns{display:flex;gap:6px;margin-top:10px}
   #tune .x{flex:none;background:none;border:none;color:#7d93a0;font:16px system-ui;cursor:pointer;padding:0 2px}
   #tune button{flex:1;background:#13283a;color:#e9dcb8;border:1px solid #2f5268;border-radius:5px;padding:6px;font:12px system-ui;cursor:pointer}
-  #ed{position:fixed;top:8px;left:8px;width:236px;max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;-webkit-user-select:text;user-select:text;
-      background:rgba(6,14,26,.95);border:1px solid #2c4a5c;border-radius:8px;color:#d9e6ea;font:12px/1.35 system-ui,sans-serif;padding:10px;z-index:6}
-  #ed[hidden]{display:none}
-  #ed h3{margin:0 0 4px;font:600 15px Georgia,serif;color:#f2c46d}
-  #ed .sub{color:#7d93a0;font-size:11px;margin-bottom:6px}
-  #ed .g{margin:10px 0 4px;color:#6fd6d0;font-weight:600;text-transform:uppercase;letter-spacing:.06em;font-size:11px}
-  #ed .tools{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-  #ed button{background:#13283a;color:#e9dcb8;border:1px solid #2f5268;border-radius:5px;padding:5px 6px;font:12px system-ui;cursor:pointer;text-align:left;display:flex;align-items:center;gap:6px}
-  #ed button:hover{border-color:#4f7d96}
-  #ed button.on{background:#2b4a33;border-color:#7fc28a;color:#fff}
-  #ed .sw{width:12px;height:12px;border-radius:3px;flex:none;border:1px solid rgba(255,255,255,.25)}
-  #ed .k{margin-left:auto;color:#7d93a0;font-size:10px}
-  #ed .acts{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-  #ed .acts button{justify-content:center}
-  #ed label{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:4px 0}
-  #ed input,#ed select,#ed textarea{background:#0b1a28;color:#e9dcb8;border:1px solid #2f5268;border-radius:4px;font:12px system-ui;padding:3px 4px}
-  #ed input[type=number]{width:64px}
-  #ed textarea{width:100%;box-sizing:border-box;height:90px;resize:vertical}
-  #ed .full{display:block}
-  #ed .msg{margin-top:8px;color:#f2c46d;min-height:16px}
-  #ed .help{margin-top:8px;color:#7d93a0;font-size:11px}
-  #ed .opts:empty{display:none}
 </style>
 </head>
 <body>
@@ -82,24 +60,6 @@
   <div class="tb" data-a="ember" id="tbEmber" style="right:72px;bottom:248px;display:none">Shell</div>
   <div class="tb" data-a="form" id="tbForm" style="right:12px;bottom:248px;display:none">Blade</div>
   <div class="tb" data-a="pause"     style="right:132px;top:8px;width:44px;height:44px">II</div>
-</div>
-
-<div id="ed" hidden>
-  <h3>Map editor</h3>
-  <div class="sub">M or Enter to play · saved in this browser</div>
-  <div class="g">Tiles</div><div class="tools" id="edTiles"></div>
-  <div class="g">Objects</div><div class="tools" id="edObjs"></div>
-  <div class="g" id="edOptsH">Options</div><div class="opts" id="edOpts"></div>
-  <div class="g">Map</div>
-  <div class="acts">
-    <button id="edPlay">▶ Play from start</button><button id="edCheck">Check paths</button>
-    <button id="edUndo">Undo</button><button id="edRedo">Redo</button>
-    <button id="edExport">Export file</button><button id="edImport">Import file</button>
-    <button id="edCopy">Copy JSON</button><button id="edRevert">Official map</button>
-  </div>
-  <input type="file" id="edFile" accept=".json,application/json" hidden>
-  <div class="msg" id="edMsg"></div>
-  <div class="help">Left-click: paint / place · Shift-drag: fill a rectangle · Right-drag or Space-drag: pan · WASD / arrows: pan · Wheel: zoom · F: play from cursor · Select tool: click to edit, drag to move, Delete to remove · Ctrl+Z / Ctrl+Y</div>
 </div>
 
 <div id="tune" hidden>
@@ -259,7 +219,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.56.0';
+const VERSION = '0.57.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -386,93 +346,191 @@ function pollPad() {
 }
 
 /* =====================================================================
-   Level — the Sunken Coast slice
-   Driftwood Shore (main band, floor row 40) → optional Wreck Heights above →
-   mirror hall → drop into the Glasswater Caverns → climb the Lamp Tower.
+   Level: each zone is a grid of tile characters plus entity lists (see loadMap). The islands, the lighthouse
+   and its gallery are built in code below. ARENAS holds the five guardian arenas, copied once from the old cave
+   world (in its coordinates: d is the boss, rows span its arena plus the floor row, ups are its pickups) so the
+   fights keep their tuning; stampArena places them on the islands.
    ===================================================================== */
-let W = 400, H = 200;   // the current zone's size: set by loadMap (the old caves are 400×200)
-const IW = 268, IH = 132, SX = 66, SY = 34;   // the inner world (coast + first regions) is built IW×IH, then placed at (SX, SY)
-const OX = 64, OY = 40;   // where the original coast sits inside the inner world
+let W = 400, H = 200;   // the current zone's size: set by loadMap
 let grid, DOOR = null, SKY = false, SEA_ROW = 0, skyTop = null, PASS_DEF = [], LIGHTHOUSE = null, WINDOWS = [], GALLERY = false, lighthouseLit = false;
-function buildOfficialGrid() {
-  grid = []; for (let y = 0; y < H; y++) grid.push(new Array(W).fill('#'));
-  const R = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) grid[y][x] = c; };
-  // ---- Driftwood Shore ----
-  R(1, 22, 129, 39, '.');
-  R(5, 22, 9, 24, '#'); R(30, 22, 38, 23, '#');
-  R(14, 37, 16, 37, '#'); R(18, 35, 22, 39, '#'); R(24, 37, 25, 37, '#');           // shore steps (both sides)
-  R(28, 40, 41, 40, '.'); R(28, 41, 41, 43, '~'); R(28, 40, 32, 40, '='); R(35, 40, 41, 40, '=');  // drowned gap, hidden walkway
-  R(50, 37, 52, 37, '#'); R(45, 34, 47, 34, '#'); R(49, 31, 51, 31, '#'); R(54, 30, 56, 39, '#');  // the climb
-  R(60, 37, 61, 37, '#'); R(57, 34, 58, 34, '#'); R(60, 31, 61, 31, '#');                           // ...and back over it
-  R(66, 22, 72, 25, '#');
-  R(72, 40, 85, 40, '.'); R(72, 41, 85, 43, '~'); R(74, 38, 75, 38, '#'); R(78, 37, 80, 37, '='); R(83, 38, 84, 38, '#');
-  // ---- Shaft up from the pillar into Wreck Heights ----
-  R(57, 10, 63, 29, '.');
-  R(58, 27, 60, 27, '#'); R(62, 24, 63, 24, '#'); R(59, 21, 60, 21, '#'); R(61, 18, 62, 18, '#');
-  // ---- Wreck Heights (upper cavern, floor row 18) ----
-  R(30, 4, 88, 17, '.');
-  R(36, 15, 41, 15, '#'); R(44, 12, 48, 12, '#');                                   // west hull
-  R(70, 15, 73, 15, '#'); R(76, 12, 78, 12, '#'); R(80, 9, 82, 9, '='); R(84, 9, 88, 9, '#');  // east hull → flask ledge
-  // ---- Mirror hall ----
-  R(90, 22, 129, 28, '#'); R(95, 38, 96, 38, '#'); R(98, 35, 99, 35, '#'); R(118, 29, 119, 39, 'D');
-  R(125, 40, 128, 45, '.');                                                         // drop into the caverns
-  // ---- Glasswater Caverns (floor row 56) ----
-  R(100, 46, 190, 55, '.');
-  R(140, 46, 142, 47, '#'); R(160, 46, 163, 46, '#');
-  R(150, 56, 159, 56, '.'); R(150, 57, 159, 58, '~'); R(152, 54, 153, 54, '#'); R(156, 54, 157, 54, '#');
-  // Ledges from the caverns back up the drop to the shore
-  R(122, 53, 123, 53, '#'); R(126, 50, 127, 50, '#'); R(128, 47, 130, 47, '#'); R(125, 44, 125, 44, '#'); R(128, 41, 128, 41, '#');
-  // ---- Refraction puzzles (water tanks 'w', darkglass 'G') ----
-  R(93, 52, 98, 55, '.'); R(99, 52, 99, 55, 'G');                                  // west alcove behind darkglass (lens)
-  // Prism gallery: a side room off the Lamp Tower. A flooded trench keeps you away from the hanging lens;
-  // only light bent by the prism can reach it, and only a focus breaks the seal above.
-  R(160, 25, 181, 31, '.'); R(182, 29, 183, 31, '.');                               // gallery + doorway to the tower
-  R(160, 32, 175, 32, '.'); R(160, 33, 175, 35, '~');                               // flooded trench
-  R(165, 21, 169, 23, '.'); R(166, 24, 168, 24, 'G');                               // sealed niche in the ceiling
-  // ---- Lamp Tower (x184-197, rows 4-55) ----
-  R(184, 4, 197, 55, '.');
-  const cols = { L: [185, 188], M: [189, 192], R: [193, 196] }, pat = ['M', 'R', 'M', 'L'];
-  for (let i = 0, row = 53; row >= 8; i++, row -= 3) { const [a, b] = cols[pat[i % 4]]; R(a, row, b, row, '#'); }
-  R(168, 3, 183, 7, '.');                                                           // summit chamber (floor row 8)
-  return grid;
-}
-/* =====================================================================
-   Maps as data. The official map is built above; a map made in the editor (M) is saved in
-   this browser and played instead. Format: rows of tile characters + entity lists.
-   ===================================================================== */
-const MAP_KEY = 'lumen.map.v1', MAP_OLD_KEY = 'lumen.map.old';
-// Bump MAP_REV whenever the official map changes: a custom map saved against an older one is set aside
-// (kept under MAP_OLD_KEY) instead of silently replacing the new official map.
-const MAP_REV = 2;
 const clone = o => JSON.parse(JSON.stringify(o));
-function officialMap() {
-  const old = buildOfficialGrid(), g = Array.from({ length: IH }, () => new Array(IW).fill('#'));
-  for (let y = 0; y < 60; y++) for (let x = 0; x < 200; x++) g[y + OY][x + OX] = old[y][x];
-  const sh = (o, ky = 'gy') => ({ ...o, x: o.x + OX, [ky]: o[ky] + OY });
-  const m = {
-    v: 1, rows: null, spawn: { x: 3 + OX, gy: 40 + OY },
-    beacons: BEACON_DEF.map(o => sh(o)), lamps: LAMP_DEF.map(o => sh(o)), pools: POOL_DEF.map(o => sh(o)), enemies: ENEMY_DEF.map(o => sh(o, 'y')),
-    lore: LORE.map(o => sh(o)), upgrades: UPG_DEF.map(o => sh(o)), tanks: TANK_DEF.map(o => sh(o, 'y')), mirrors: MIRROR_DEF.map(o => sh(o, 'y')),
-    src: sh(SRC, 'y'), cry: sh(CRY, 'y'), areas: [],
-  };
-  addRegions(g, m);
-  const big = Array.from({ length: H }, () => new Array(W).fill('#'));
-  for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) big[y + SY][x + SX] = g[y][x];
-  shiftMap(m, SX, SY);
-  addOuterRegions(big, m);
-  m.rows = big.map(r => r.join(''));
-  return clone(m);
-}
+const ARENAS = {
+  warden: {
+    d: {"id":"warden","kind":"warden","x":178,"y":42,"arena":[156,34,200,55],"gates":[[155,46,155,55],[201,46,201,55]]},
+    ups: [{"x":198,"gy":56,"kind":"dash","amt":1,"name":"Flashstep","boss":"warden"}],
+    rows: [
+      "...############....###..#......#..##########.",
+      "....#########......................###.####..",
+      ".....#..####........................#...##...",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      ".............................................",
+      "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"],
+  },
+  mother: {
+    d: {"id":"mother","kind":"mother","x":18,"y":53,"arena":[8,52,29,73],"gates":[[31,65,31,73],[4,74,7,74]]},
+    ups: [{"x":18,"gy":71,"kind":"prism","amt":1,"name":"Prism Lens","boss":"mother"}],
+    rows: [
+      "#..###################",
+      "....#.##..############",
+      ".............##...####",
+      "....................##",
+      "....................##",
+      "....................##",
+      "....................##",
+      "....................##",
+      "....................##",
+      "....................##",
+      "....................##",
+      "....................##",
+      "....................##",
+      "......................",
+      "......................",
+      "......................",
+      "......................",
+      "......................",
+      "......................",
+      "......#########.......",
+      "......#########.......",
+      "......#########.......",
+      "######################"],
+  },
+  roc: {
+    d: {"id":"roc","kind":"roc","x":245,"y":12,"arena":[206,4,284,30],"gates":[[204,4,204,30],[286,4,286,30],[239,31,242,31]]},
+    ups: [{"x":251,"gy":22,"kind":"blade","amt":1,"name":"Light Blade","boss":"roc"}],
+    rows: [
+      "##########.#...##........##...#############################..#..#####..########",
+      "######..#......................#################..#.####.#.......#.#....#######",
+      ".##.#...........................#####..######.#.......#..................##..##",
+      "...............................................................................",
+      "...............................................................................",
+      "...............................................................................",
+      "...............................................................................",
+      "...............................................................................",
+      "...............................................................................",
+      "...............................................................................",
+      "...............................................................................",
+      "...............................................................................",
+      "...............................................................................",
+      "...............................................................................",
+      "...............................................................................",
+      "######...#######...#######...#######..####.....................................",
+      "...............................................................................",
+      "...............................................................................",
+      "............................................###................................",
+      "............................................###................................",
+      "............................................###................................",
+      ".........................................#########.............................",
+      "............................................###................................",
+      "............................................###................................",
+      "###...................................###...###...###.........................#",
+      "............................................###................................",
+      "............................................###................................",
+      "#################################....###############IIIIIIIIIIIIIIIIIIIIIIIIIII"],
+  },
+  forge: {
+    d: {"id":"forge","kind":"forge","x":366,"y":170,"arena":[337,162,395,196],"gates":[[386,160,389,160],[335,185,335,196]]},
+    ups: [{"x":393,"gy":197,"kind":"mask","amt":1,"name":"Cinder Wick"},{"x":362,"gy":197,"kind":"ember","amt":1,"name":"Ember Shell","boss":"forge"}],
+    rows: [
+      ".#.#####....#...###.#.####..#...########.########....######",
+      ".................................#####.....###..#....######",
+      "..................................#.#.......#....##..###..#",
+      ".....###..............................................F....",
+      ".....###..............................................F....",
+      ".....###...........................................##.F....",
+      ".....###..............................................F....",
+      ".....###..............................................F....",
+      ".....###.........................................##...F....",
+      ".....###..............................................F....",
+      ".....###..............................................F....",
+      ".....###...........................................##.F....",
+      ".....###..............................................F....",
+      ".....###..............................................F....",
+      "############.....................................##...F....",
+      "############..........................................F....",
+      "......................................................F....",
+      "...................................................##.F....",
+      "......................................................F....",
+      "......................................................F....",
+      ".................................................##...F....",
+      "......................................................F....",
+      ".........................................######.......F....",
+      "...................................................##.F....",
+      "......................................................F....",
+      "......................................................F....",
+      ".............................######..............##...F....",
+      "......................................................F....",
+      "......................................................F....",
+      "...................................................##.F....",
+      "......................................................F....",
+      "......................................................F....",
+      "...............#######...........................##...F....",
+      "...............#######................................F....",
+      "...............#######................................F....",
+      "###########################################################"],
+  },
+  eel: {
+    d: {"id":"eel","kind":"eel","x":220,"y":180,"arena":[206,168,235,196],"gates":[[204,178,204,196],[240,168,240,196]]},
+    ups: [{"x":228,"gy":189,"kind":"line","amt":1,"name":"Lightline","boss":"eel"}],
+    rows: [
+      "#...#######..#################",
+      ".....#..##....#.##############",
+      "..................######..#.##",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..................#########...",
+      "..................#########...",
+      "..............................",
+      "..............................",
+      "..............................",
+      ".......########...............",
+      ".......########...............",
+      ".......########...............",
+      "##############################"],
+  },
+};
 /* The archipelago (docs/island-plan.md). Each island is its own zone: a wide strip under the night sky with the sea at
-   row ISLE_SEA. Ground is a list of terraces; boss arenas are stamped in from the old caves' arenas (same layout and
+   row ISLE_SEA. Ground is a list of terraces; boss arenas are stamped in from ARENAS (the old caves' arenas: same layout and
    platforms, so the fights keep their tuning), but open to the sky, walled on both sides, with a door in each wall.
    Boats sail between the docks. */
-const ISLE_H = 70, ISLE_SEA = 56, ISLE_CAVE = { x: 14, gy: 56 };
+const ISLE_H = 70, ISLE_SEA = 56;
 function stampArena(g, id, ax, floor, o = {}) {
-  const C = OFFICIAL, d = C.bosses.find(b => b.id === id), [x0, y0, x1, y1] = d.arena, dx = ax - x0, dy = floor - (y1 + 1), h = g.length, w = g[0].length;
+  const A = ARENAS[id], d = A.d, [x0, y0, x1, y1] = d.arena, dx = ax - x0, dy = floor - (y1 + 1), h = g.length, w = g[0].length;
   const set = (x, y, c) => { if (y >= 0 && y < h && x >= 0 && x < w) g[y][x] = c; };
   for (let y = y0; y <= y1 + 1; y++) for (let x = x0; x <= x1; x++) {
-    let c = C.rows[y][x]; if (!'#.~IF'.includes(c)) c = c === 'w' ? '.' : '#';
+    let c = A.rows[y - y0][x - x0]; if (!'#.~IF'.includes(c)) c = c === 'w' ? '.' : '#';
     if (!o.roof && y - y0 < 3 && c === '#') c = '.';                       // the old cave ceiling is gone: open sky
     set(x + dx, y + dy, c);
   }
@@ -483,7 +541,7 @@ function stampArena(g, id, ax, floor, o = {}) {
   for (const wx of [x0 - 1 + dx, x1 + 1 + dx]) { for (let y = floor - 4; y <= floor - 1; y++) set(wx, y, '.'); gates.push([wx, floor - 4, wx, floor - 1]); }
   return {
     boss: { ...d, x: d.x + dx, y: d.y + dy, arena: [x0 + dx, y0 + dy, x1 + dx, y1 + dy], gates },
-    ups: C.upgrades.filter(u => u.boss === id || (o.keep || []).includes(u.name)).map(u => ({ ...u, x: u.x + dx, gy: u.gy + dy })),
+    ups: A.ups.filter(u => u.boss === id || (o.keep || []).includes(u.name)).map(u => ({ ...u, x: u.x + dx, gy: u.gy + dy })),
     x0: x0 - 1 + dx, x1: x1 + 1 + dx,
   };
 }
@@ -652,256 +710,8 @@ function buildTower() {
     areas: [{ name: 'The Lighthouse', x0: 0, x1: w - 1, y0: 0, y1: h - 1, theme: 'tower', tier: 3 }],
   };
 }
-function shiftMap(m, dx, dy) {
-  const mv = o => { if (!o) return; o.x += dx; if ('y' in o) o.y += dy; if ('gy' in o) o.gy += dy; };
-  mv(m.spawn); mv(m.src); mv(m.cry);
-  for (const k of ['beacons', 'lamps', 'pools', 'enemies', 'lore', 'upgrades', 'tanks', 'mirrors']) for (const o of m[k]) mv(o);
-  for (const a of m.areas) { a.x0 += dx; a.x1 += dx; a.y0 += dy; a.y1 += dy; }
-}
-/* The outer ring, in world coordinates: five hand-built regions wrapped around the old world.
-   Progression: Flashstep (Hollows) opens the Grove and the Spires (the Light Blade) → the Prism (Grove) melts colour seals,
-   opening the Vents; the tide decides when the Abyss and the Vault's depths and heights can be reached. */
-function addOuterRegions(g, m) {
-  const R = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (y > 0 && y < H - 1 && x > 0 && x < W - 1) g[y][x] = c; };
-  let seed = 90210; const rng = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const L = list => { for (const [x0, y, x1] of list) R(x0, y, x1, y, '#'); };              // hand-placed ledges
-  const roof = (x0, y0, x1) => { let d = 0; for (let x = x0; x <= x1; x++) { d = clamp(d + Math.floor(rng() * 3) - 1, 0, 3); if (d) R(x, y0, x, y0 + d - 1, '#'); } };   // a ragged ceiling
-  const shroom = (x, capY, w, floorY) => { R(x - w, capY, x + w, capY, '#'); R(x, capY + 1, x, floorY - 1, '#'); };   // a glowcap: cap and stalk
-  // a 4-wide shaft from an upper floor (yTop) down to a lower floor (yBot), with alternating ledges to climb
-  const ladder = (x, yTop, yBot) => { R(x, yTop - 3, x + 3, yBot - 1, '.'); for (let y = yBot - 3, k = 0; y > yTop - 1; y -= 3, k++) R(x + (k % 2) * 2, y, x + 1 + (k % 2) * 2, y, '#'); };
-  const E = (t, x, y, o) => m.enemies.push({ t, x, y, ...o });
-  const A = (name, theme, tier, x0, y0, x1, y1) => m.areas.push({ name, theme, tier, x0, y0, x1, y1 });
-  m.tides = m.tides || [];
-
-  // ================= GLOWCAP GROVE (NW, tier 4) — through the Root Gate west of the Rime Hollows
-  R(128, 66, 149, 73, '.'); R(135, 74, 140, 76, '~');          // Root Gate: a tunnel with a black-water chasm only Flashstep crosses
-  R(8, 52, 127, 73, '.'); roof(8, 52, 127);                     // Mycelium Hall (floor 74) and the Heart Grotto at its west end
-  shroom(48, 71, 3, 74); shroom(56, 68, 3, 74); shroom(64, 71, 3, 74);     // a hill of glowcaps
-  R(76, 74, 85, 75, '~'); shroom(79, 72, 2, 76);                // a spore pool with a cap to hop across
-  R(100, 74, 103, 93, '.');                                     // a hole down into the sky over the Bleached Dunes (one way)
-  R(14, 71, 22, 73, '#'); R(28, 52, 30, 64, '#');               // the Prism's dais, and a curtain of root over the grotto
-  ladder(88, 39, 74);                                           // a root-shaft up to the canopy
-  R(8, 8, 127, 38, '.'); roof(8, 8, 127);                       // the Canopy (floor 39)
-  for (const [x, l] of [[20, 9], [47, 12], [61, 7], [75, 11], [104, 8], [114, 13]]) R(x, 8, x + 1, 8 + l, '#');   // hanging roots
-  L([[30, 36, 33], [35, 33, 38], [30, 30, 33], [35, 27, 38], [40, 24, 52]]);   // shelf fungi up to a high shelf
-  shroom(70, 35, 3, 39); shroom(96, 36, 2, 39);
-  L([[118, 36, 121], [122, 33, 125]]);                          // steps up into the Spires
-  ladder(4, 74, 171);                                           // Rootway: a long root-shaft down the far west to the Drowned Vault
-  R(8, 104, 69, 107, '.'); R(36, 108, 41, 110, '~');            //   with a side tunnel to the Dunes bluff, cut by a Flashstep trench
-  m.beacons.push({ x: 122, gy: 74 }); m.lamps.push({ x: 92, gy: 74 }, { x: 60, gy: 39 }); m.pools.push({ x: 110, gy: 74 });
-  m.lore.push({ x: 26, gy: 74, title: "Keeper's Log XX: The Prism",
-    text: "Bought a prism off a trader for two flasks of oil. Overpaid, probably. Held it to the lamp and the wall went red, orange, yellow, green, blue, violet, all of it out of one white flame. Newton did the same with sunlight in 1666 and decided white was never one colour to begin with.\nThe seals down here are fussier than my wall. Each one wants a single colour, and nothing else will touch it." },
-  { x: 44, gy: 39, title: "Keeper's Log XIV: Foxfire",
-    text: "Apprentice's note, pinned under a stone:\nThe green on the old logs is called foxfire. It's a fungus. It makes light the way a firefly does, cold, no heat at all. I put my hand right on it. The caps in here are the same.\nThe things that eat the caps are not cold. Found that out too." });
-  m.upgrades.push({ x: 18, gy: 71, kind: 'prism', amt: 1, name: 'Prism Lens', boss: 'mother' }, { x: 50, gy: 24, kind: 'mask', amt: 1, name: 'Glowcap Wick' });
-  E('murk', 40, 74, { swarm: 4 }); E('wing', 56, 60, { swarm: 5 }); E('shell', 70, 74);
-  E('murk', 108, 74, { swarm: 3 }); E('drip', 70, 52); E('drip', 116, 52);
-  E('wing', 85, 20, { size: 'big', elite: true }); E('murk', 84, 39, { swarm: 4 }); E('shell', 110, 39, { size: 'big' }); E('wing', 45, 16, { swarm: 3 });
-  A('Rootway', 'grove', 4, 1, 74, 7, 140); A('Glowcap Grove', 'grove', 4, 1, 1, 134, 77);
-
-  // ================= WINDWORN SPIRES (N, tier 4) — a long gallery over the Hollows, from the Canopy to the Vents
-  R(128, 4, 332, 30, '.'); roof(128, 4, 332);                   // floor row 31
-  for (const x of [160, 200, 250, 290]) { R(x, 22, x + 2, 30, '#'); L([[x - 6, 28, x - 4], [x - 3, 25, x - 1], [x + 3, 25, x + 5], [x + 6, 28, x + 8]]); }   // the spires
-  L([[205, 19, 211], [215, 19, 221], [225, 19, 231], [235, 19, 241], [244, 19, 247]]);   // a broken bridge between two spires
-  R(170, 31, 196, 31, 'I'); R(258, 31, 286, 31, 'I');
-  R(239, 28, 242, 73, '.');                                     // a drop into the Rime Hollows (one way back down)
-  R(322, 22, 332, 30, '#');                                     // the Vents' lip: nine tiles of sheer rock, a one-way drop back to the Spires (the way in is Prism's red doors)
-  m.beacons.push({ x: 140, gy: 31 }); m.lamps.push({ x: 226, gy: 31 });
-  m.lore.push({ x: 228, gy: 19, title: "Keeper's Log XV: Why the Sky Is Blue",
-    text: "Climbed till my ears popped. Up here the sky goes from blue to nearly black, because there isn't enough air left to scatter the blue about. Down on the shore that same scattering is why the sky is blue at all, and why the evening sun goes red: by then its blue has been spent on the way.\nSomething big roosts on the top spire. It has never once needed a lantern." });
-  m.upgrades.push({ x: 251, gy: 22, kind: 'blade', amt: 1, name: 'Light Blade', boss: 'roc' });
-  E('wisp', 180, 14, { swarm: 5 }); E('wisp', 300, 10, { size: 'big' }); E('wing', 312, 20, { swarm: 4 }); E('shell', 297, 31, { size: 'big' });
-  E('murk', 305, 31, { swarm: 4 }); E('wing', 190, 22, { elite: true }); E('wisp', 315, 16, { elite: true }); E('murk', 150, 31, { swarm: 3 });
-  A('Windworn Spires', 'spire', 4, 128, 1, 332, 33);
-
-  // ================= CINDER VENTS (E, tier 5) — five chambers stacked down the east edge, sealed in red
-  R(333, 4, 396, 30, '.'); roof(333, 4, 396);                   // V1, the Flue (floor 31), over the lip
-  L([[344, 27, 349], [372, 26, 378]]); R(384, 18, 396, 30, '#'); L([[380, 27, 382], [377, 24, 379], [380, 21, 382]]);
-  R(336, 40, 396, 70, '.'); roof(336, 40, 396);                 // V2 (floor 71)
-  R(364, 60, 372, 61, '#'); L([[341, 67, 345], [388, 66, 392]]);
-  R(336, 54, 352, 55, '#'); R(386, 50, 396, 51, '#'); L([[355, 58, 357], [383, 54, 385]]);   // balconies
-  R(336, 78, 396, 99, '.'); roof(336, 78, 396);                 // V3 (floor 100), with a red-sealed door to the Lamp Tower
-  R(360, 96, 372, 99, '#'); R(364, 93, 368, 95, '#'); R(388, 88, 396, 99, '#'); L([[384, 96, 386], [384, 92, 385]]);
-  R(328, 96, 335, 99, '.'); R(333, 96, 334, 99, 'R');
-  R(336, 110, 396, 151, '.'); roof(336, 110, 396);              // V4 (floor 152), with a red-sealed tunnel to Kelp Deep
-  R(317, 146, 335, 151, '.'); R(333, 146, 334, 151, 'R');
-  R(360, 124, 372, 129, '#'); R(363, 130, 369, 131, '#'); L([[342, 140, 347], [376, 136, 381]]);
-  R(336, 131, 346, 132, '#'); R(375, 131, 396, 132, '#'); L([[349, 128, 351], [378, 128, 380]]);   // a broken mid-floor
-  R(336, 162, 396, 196, '.'); roof(336, 162, 396);              // V5 (floor 197), red-sealed from the Abyss
-  R(333, 185, 335, 196, '.'); R(333, 185, 334, 196, 'R');
-  R(352, 194, 358, 196, '#'); L([[366, 188, 371], [378, 184, 383]]); R(336, 176, 348, 177, '#'); R(342, 165, 344, 175, '#');
-  ladder(360, 31, 71); ladder(380, 71, 100); ladder(350, 100, 152); ladder(386, 152, 197);
-  for (let y = 162; y <= 196; y++) if (g[y][391] === '.') g[y][391] = 'F';   // a curtain of fire walls off the Cinder Wick (Ember Shell)
-  m.beacons.push({ x: 342, gy: 100 }); m.lamps.push({ x: 372, gy: 152 }); m.pools.push({ x: 392, gy: 71 });
-  m.lore.push({ x: 350, gy: 71, title: "Keeper's Log XVI: Red Hot",
-    text: "Red. Orange. Yellow. White.\nThat's the order iron goes as it heats, and the old smiths read the temperature off the colour without a thermometer to their name. These vents never get past red.\nThe creatures here wear red light like a coat. White slides off them. Red goes straight through." });
-  m.upgrades.push({ x: 393, gy: 197, kind: 'mask', amt: 1, name: 'Cinder Wick' });
-  E('wing', 355, 15, { swarm: 4 }); E('murk', 380, 31, { size: 'big', elite: true, hue: 'red' });
-  E('shell', 345, 71, { size: 'big', elite: true }); E('murk', 375, 71, { swarm: 4, hue: 'red' });
-  E('drip', 360, 78); E('drip', 390, 78); E('wing', 370, 88, { elite: true, hue: 'red' }); E('murk', 360, 100, { swarm: 4 }); E('shell', 385, 100, { elite: true, hue: 'red' });
-  E('bloat', 352, 120, { size: 'big', elite: true }); E('wing', 380, 130, { swarm: 4, hue: 'red' }); E('murk', 345, 152, { size: 'big', elite: true, hue: 'red' }); E('shell', 392, 152, { elite: true });
-  A('Cinder Vents', 'ember', 5, 333, 1, 398, 198);
-
-  // ================= THE ABYSS (S, tier 5) — under Kelp Deep; its shaft is only open at low tide
-  R(204, 168, 332, 196, '.'); roof(204, 168, 332);              // floor row 197
-  R(236, 168, 239, 186, '#'); R(262, 168, 265, 184, '#'); R(300, 168, 303, 186, '#');   // ribs of rock hanging from the dark
-  R(246, 197, 250, 198, '~'); R(284, 197, 288, 198, '~');
-  R(213, 194, 220, 196, '#'); R(276, 193, 281, 196, '#'); R(306, 194, 310, 196, '#'); R(224, 189, 232, 190, '#'); R(290, 186, 296, 187, '#');
-  ladder(271, 161, 197); R(271, 164, 274, 164, 'B');            // down through the floor of Kelp Deep, past a blue seal
-  L([[322, 194, 325], [316, 191, 319], [322, 188, 325], [312, 182, 319]]);   // a climb whose last step needs an ability
-  m.beacons.push({ x: 258, gy: 197 }); m.lamps.push({ x: 294, gy: 197 });
-  m.lore.push({ x: 222, gy: 197, title: "Keeper's Log XVIII: The Midnight Zone",
-    text: "Depth, from the old diving charts:\nTen metres: the red is gone.\nTwo hundred: the blue is going.\nOne thousand: no sunlight at all. Whatever glows below that makes its own light, and nearly all of it glows blue.\nI took the lantern down once. Every eye in the deep turned toward it. I came back up." });
-  m.upgrades.push({ x: 315, gy: 182, kind: 'power', amt: 20, name: 'Lens Shard' });
-  E('bloat', 284, 178, { size: 'big', elite: true, hue: 'blue' }); E('murk', 245, 196 + 1, { swarm: 4, hue: 'blue' });
-  E('shell', 268, 197, { size: 'big', elite: true }); E('drip', 290, 168); E('wing', 318, 176, { swarm: 3, hue: 'blue' });
-  E('murk', 310, 197, { size: 'big', elite: true, hue: 'blue' });
-  // the Lightline's reward: an island of rock hung in the dark, reached only along threads of light
-  R(249, 179, 250, 179, '#'); m.hooks = m.hooks || []; m.hooks.push({ x: 254, y: 188 }, { x: 252, y: 180 });
-  m.upgrades.push({ x: 249, gy: 179, kind: 'mask', amt: 1, name: 'Abyssal Wick' });
-  A('The Abyss', 'abyss', 5, 204, 166, 332, 198);
-
-  // ================= DROWNED VAULT (SW, tier 4) — the keepers' tidal archive under the Buried Ruins
-  R(8, 140, 203, 170, '.'); roof(8, 140, 203);                  // the Reading Rooms (floor 171), four rooms between hanging stacks
-  for (const x of [55, 105, 155]) R(x, 140, x + 2, 162, '#');
-  L([[20, 149, 30], [70, 149, 80], [116, 149, 126], [170, 149, 180]]);   // shelves only the high tide can lift you to
-  R(60, 171, 66, 172, 'S');
-  for (const x of [14, 36, 88, 128, 166, 190]) R(x, 169, x + 4, 170, '#');                        // reading desks
-  R(20, 162, 44, 162, '#'); L([[10, 165, 13]]); R(170, 160, 192, 160, '#'); L([[194, 163, 197]]);   // galleries
-  R(8, 178, 203, 196, '.'); roof(8, 178, 203);                  // the Stacks below (floor 197): down the ladders, at low tide only
-  for (const x of [40, 90, 140]) R(x, 178, x + 1, 189, '#');
-  for (const x of [20, 66, 112, 160]) R(x, 193, x + 6, 196, '#');                                  // fallen shelving
-  R(92, 197, 97, 198, '~'); R(142, 197, 147, 198, '~');
-  ladder(50, 171, 197); ladder(180, 171, 197);
-  R(202, 178, 203, 196, 'B');                                   // the Stacks' far door to the Abyss, sealed blue
-  R(204, 166, 205, 177, '#');                                   // (rock between the Reading Rooms and the Abyss)
-  ladder(100, 131, 171); R(100, 133, 103, 133, 'B');            // from the Buried Ruins floor, through a blue seal
-  R(204, 152, 215, 160, '.'); R(212, 152, 213, 160, 'B');       // from Kelp Deep, through a blue seal
-  L([[196, 161, 203], [190, 164, 194], [196, 167, 199]]);
-  m.tides.push({ x0: 8, y0: 136, x1: 203, y1: 197, low: 198, high: 150 });
-  m.beacons.push({ x: 30, gy: 171 }); m.lamps.push({ x: 140, gy: 171 }, { x: 116, gy: 197 }); m.pools.push({ x: 75, gy: 171 });
-  m.lore.push({ x: 130, gy: 171, title: "Keeper's Log XIX: Tides",
-    text: "The Moon pulls the sea into a bulge on the near side of the world and another on the far side, and the world turns through both. Two highs and two lows a day, on most coasts.\nThe archivists used that. Their best charts sit on shelves no ladder reaches. Wait for high water and float up to them." },
-  { x: 120, gy: 197, title: "Keeper's Log XVII: The Dark Room",
-    text: "A memory. My father blacked out the attic, pricked one hole in the shutter, and the street appeared on the far wall, upside down, carts and all. Every eye works that way. So does every camera.\nHe said light remembers what it touches until something lets it go. That's why the charts are kept down here, in the dark." });
-  m.upgrades.push({ x: 121, gy: 149, kind: 'mask', amt: 1, name: 'Archive Wick' });
-  E('shell', 80, 171, { size: 'big' }); E('murk', 100, 171, { swarm: 4 }); E('crawler', 63, 171, { swarm: 3 }); E('drip', 70, 140); E('drip', 170, 140);
-  E('wing', 130, 158, { swarm: 4 }); E('murk', 180, 171, { elite: true, hue: 'blue' }); E('murk', 30, 197, { swarm: 5 }); E('shell', 80, 197, { elite: true, hue: 'blue' });
-  E('bloat', 125, 186, { size: 'big' }); E('murk', 176, 197, { size: 'big', elite: true }); E('wing', 190, 185, { elite: true, hue: 'blue' });
-  A('Drowned Vault', 'vault', 4, 8, 136, 203, 198);
-
-  // ================= KELP DEEP is tidal too: at high tide its shaft to the Abyss lies underwater
-  m.tides.push({ x0: 216, y0: 134, x1: 316, y1: 165, low: 162, high: 145 });
-
-  // Objects stand on the floor: clear any rock left on top of them
-  for (const k of ['beacons', 'lamps', 'pools', 'lore', 'upgrades']) for (const o of m[k]) {
-    if (o.y != null || !(o.gy > 0)) continue;
-    for (let dx = -1; dx <= 1; dx++) { const x = o.x + dx; if (g[o.gy - 1][x] === '#' && g[o.gy][x] !== '.' && (dx === 0 || g[o.gy - 2][x] === '.')) g[o.gy - 1][x] = '.'; }
-  }
-
-  // ---- Boss arenas: bars of light close them while you fight; the ability they guard appears when they fall
-  m.bosses = m.bosses || [];
-  R(156, 34, 200, 55, '.'); roof(156, 34, 200); R(156, 56, 200, 56, 'I');          // the Rime Warden's hall, over the Hollows gallery
-  m.bosses.push({ id: 'warden', kind: 'warden', x: 178, y: 42, arena: [156, 34, 200, 55], gates: [[155, 46, 155, 55], [201, 46, 201, 55]] });
-  m.bosses.push({ id: 'mother', kind: 'mother', x: 18, y: 53, arena: [8, 52, 29, 73], gates: [[31, 65, 31, 73], [4, 74, 7, 74]] });
-  m.bosses.push({ id: 'roc', kind: 'roc', x: 245, y: 12, arena: [206, 4, 284, 30], gates: [[204, 4, 204, 30], [286, 4, 286, 30], [239, 31, 242, 31]] });
-  m.bosses.push({ id: 'forge', kind: 'forge', x: 366, y: 170, arena: [337, 162, 395, 196], gates: [[386, 160, 389, 160], [335, 185, 335, 196]] });   // the lowest vent
-  m.upgrades.push({ x: 362, gy: 197, kind: 'ember', amt: 1, name: 'Ember Shell', boss: 'forge' });
-  m.bosses.push({ id: 'eel', kind: 'eel', x: 220, y: 180, arena: [206, 168, 235, 196], gates: [[204, 178, 204, 196], [240, 168, 240, 196]] });   // the Abyss's west deep
-  m.upgrades.push({ x: 228, gy: 189, kind: 'line', amt: 1, name: 'Lightline', boss: 'eel' });
-
-  // ---- Secrets that need the new abilities
-  // Frost Loft (Flashstep): off the east end of the Rime Hollows, a ledge five tiles up a sheer wall
-  R(244, 62, 262, 73, '.'); R(243, 71, 243, 73, '.'); R(256, 69, 262, 73, '#');   // only a low doorway from the shaft
-  m.upgrades.push({ x: 260, gy: 69, kind: 'power', amt: 20, name: 'Lens Shard' });
-  E('wisp', 250, 66, { elite: true });
-  A('Frost Loft', 'ice', 3, 243, 60, 262, 74);
-  // Flooded Annex (Flashstep): past the crystal door, a trench too wide to jump
-  R(260, 104, 284, 113, '.'); R(266, 114, 271, 115, '~'); R(280, 110, 284, 113, '#');
-  m.upgrades.push({ x: 277, gy: 114, kind: 'power', amt: 20, name: 'Lens Shard' });
-  E('wing', 276, 107, { elite: true });
-}
-/* New regions branching out from the coast (world coordinates). Each has its own ground,
-   enemy, beacon, wick-lamp, Keeper's Log and reward, and is named in m.areas for theming. */
-function addRegions(g, m) {
-  const R = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (g[y] && x >= 0 && x < IW) g[y][x] = c; };
-  // ---- WEST: Bleached Dunes — past the start, through the old shore wall
-  R(4, 60, 64, 79, '.');                                   // open sky over the sand (floor row 80)
-  R(48, 80, 53, 81, 'S');                                  // quicksand pit
-  R(40, 78, 44, 79, '#');                                  // dune mound
-  R(26, 80, 34, 81, 'S');                                  // wide quicksand
-  R(4, 74, 14, 79, '#'); R(17, 77, 18, 77, '#');           // bluff with a step up to it
-  m.beacons.push({ x: 58, gy: 80 }); m.lamps.push({ x: 22, gy: 80 });
-  m.lore.push({ x: 37, gy: 80, title: "Keeper's Log XI: Singing Sand",
-    text: "Sand that sings. Sand that swallows. These dunes do both.\nThe singing is only sand sliding down a slope, though sailors blamed ghosts for it. The swallowing is wet sand that can't hold your weight. You sink slowly, and you can climb out if you keep moving.\nWhatever lives under the beach grips like a crab. Like a crab, it lets go of anything that fights hard enough." });
-  m.upgrades.push({ x: 9, gy: 74, kind: 'fuel', amt: 25, name: 'Sunbaked Flask' });
-  for (const [x0, y, x1] of [[29, 77, 33], [35, 74, 38], [41, 71, 44], [46, 68, 49], [40, 65, 43], [34, 65, 37], [28, 65, 31], [21, 66, 25]]) R(x0, y, x1, y, '#');   // sandstone slabs up the sky
-  m.upgrades.push({ x: 22, gy: 66, kind: 'power', amt: 20, name: 'Lens Shard' });
-  // Buried Ruins: a hole by the beacon drops into an old hall under the sand
-  R(60, 80, 62, 83, '.'); R(60, 82, 60, 82, '#');          // the hole, with a lip to climb back out
-  R(6, 84, 63, 96, '.');                                   // the hall (floor row 97)
-  for (const [x0, y, x1] of [[62, 85, 62], [60, 88, 61], [55, 91, 57], [50, 94, 52]]) R(x0, y, x1, y, '#');   // broken stair down
-  R(44, 97, 49, 98, 'S'); R(12, 97, 17, 98, 'S');          // sand drifted in through the roof
-  R(34, 84, 35, 91, '#'); R(22, 84, 23, 91, '#'); R(28, 94, 30, 96, '#');   // broken columns hanging from the roof, one fallen
-  m.upgrades.push({ x: 7, gy: 97, kind: 'range', amt: 60, name: 'Long Lens' });
-  m.lamps.push({ x: 40, gy: 97 });
-  m.enemies.push({ t: 'crawler', x: 45, y: 80, size: 'big' }, { t: 'crawler', x: 30, y: 80, swarm: 3 }, { t: 'crawler', x: 12, y: 74 }, { t: 'crawler', x: 56, y: 80 },
-    { t: 'wing', x: 52, y: 63, swarm: 4 }, { t: 'murk', x: 52, y: 97, swarm: 5 }, { t: 'crawler', x: 46, y: 97, swarm: 3 }, { t: 'shell', x: 26, y: 97, size: 'big' },
-    { t: 'crawler', x: 15, y: 97, size: 'big', elite: true }, { t: 'drip', x: 42, y: 84 }, { t: 'drip', x: 18, y: 84 });
-  m.areas.push({ name: 'Buried Ruins', theme: 'dunes', tier: 3, x0: 6, y0: 82, x1: 63, y1: 98 });
-  m.areas.push({ name: 'Bleached Dunes', theme: 'dunes', tier: 2, x0: 0, y0: 44, x1: 64, y1: 100 });
-  // ---- NORTH: Rime Hollows — up through the roof of Wreck Heights
-  R(84, 12, 172, 39, '.'); R(84, 40, 172, 40, 'I');        // the hollow, floored with ice
-  R(120, 40, 122, 43, '.');                                // shaft down into Wreck Heights
-  R(115, 49, 117, 49, '#'); R(119, 46, 120, 46, '#'); R(122, 43, 122, 43, '#');   // ledges up the shaft
-  for (const [x0, y, x1] of [[126, 37, 131], [134, 34, 138], [142, 31, 146], [150, 28, 154], [158, 26, 162], [166, 23, 172], [100, 37, 105], [92, 34, 96]]) R(x0, y, x1, y, 'I');
-  m.beacons.push({ x: 100, gy: 40 }); m.lamps.push({ x: 140, gy: 40 });
-  m.lore.push({ x: 110, gy: 40, title: "Keeper's Log XII: Ice Blink",
-    text: "Polar sailors knew there was pack ice past the horizon before they ever saw it. The ice threw a white glare up onto the bottoms of the clouds, and they called it ice blink. Clear ice, cracked a thousand ways, sends light back where it came from.\nThe cold things in the Hollows come to a flame the way moths do. Moths, though, don't mean to put it out." });
-  m.upgrades.push({ x: 170, gy: 23, kind: 'mask', amt: 1, name: 'Frost Wick' });
-  R(108, 37, 109, 39, '#'); R(150, 38, 151, 39, '#'); R(160, 37, 161, 39, '#');                 // frozen boulders on the floor
-  R(140, 12, 141, 21, 'I'); R(155, 12, 156, 18, 'I'); R(128, 12, 129, 25, 'I');                // icicles hanging from the roof
-  // The Frozen Gallery: a second storey over the west end, climbed from the ledges by the beacon
-  for (const [x0, y, x1] of [[86, 31, 89], [91, 28, 94], [86, 25, 88]]) R(x0, y, x1, y, 'I');
-  R(90, 22, 118, 22, 'I'); R(100, 19, 101, 21, 'I'); R(110, 12, 111, 17, 'I');
-  m.upgrades.push({ x: 132, gy: 22, kind: 'dash', amt: 1, name: 'Flashstep', boss: 'warden' });   // behind the Rime Warden (arena carved in addOuterRegions)
-  m.enemies.push({ t: 'wisp', x: 130, y: 34 }, { t: 'wisp', x: 112, y: 34 }, { t: 'wisp', x: 150, y: 25, elite: true }, { t: 'wisp', x: 162, y: 33 },
-    { t: 'wisp', x: 167, y: 17, size: 'big' }, { t: 'wing', x: 136, y: 24, swarm: 4 },
-    { t: 'shell', x: 145, y: 40, size: 'big' });
-  m.areas.push({ name: 'Rime Hollows', theme: 'ice', tier: 3, x0: 70, y0: 0, x1: 185, y1: 43 });
-  // ---- SOUTH: Kelp Deep — down through the floor of the Glasswater Caverns
-  R(150, 100, 250, 126, '.');                              // the deep (floor row 127)
-  R(206, 96, 209, 99, '.');                                // shaft from the caverns
-  for (const [x0, y] of [[201, 124], [205, 121], [209, 118], [205, 115], [201, 112], [205, 109], [209, 106], [205, 103]]) R(x0, y, x0 + 2, y, '#');
-  R(209, 100, 210, 100, '#'); R(206, 97, 206, 97, '#');    // last steps into the shaft
-  R(180, 127, 182, 128, '~'); R(194, 127, 196, 128, '~'); R(218, 127, 220, 128, '~');   // flooded pits
-  R(231, 118, 250, 126, '#'); R(226, 124, 227, 124, '#'); R(228, 121, 229, 121, '#');  // a sunken pillar
-  m.beacons.push({ x: 213, gy: 127 }); m.lamps.push({ x: 188, gy: 127 });
-  m.lore.push({ x: 166, gy: 127, title: "Keeper's Log XIII: Lights Below",
-    text: "Things in the deep make their own light, and each has its reason. Some flash to startle whatever hunts them. Some glow on their bellies so they cast no shadow from below. The puffer doesn't bother with light at all. It just gets too big and too spiny to swallow.\nOurs swell when you shine on them. Don't shine for long." });
-  m.upgrades.push({ x: 238, gy: 118, kind: 'power', amt: 20, name: 'Lens Shard' });
-  R(160, 100, 162, 109, '#'); R(185, 100, 187, 107, '#'); R(225, 100, 227, 105, '#');          // rock hanging from the roof
-  R(170, 124, 173, 126, '#'); R(200, 125, 202, 126, '#');                                         // reefs on the floor
-  for (const [x0, y, x1] of [[175, 121, 178], [180, 118, 183], [174, 115, 177], [180, 112, 184]]) R(x0, y, x1, y, '#');   // a reef stack
-  for (const [x0, y, x1] of [[163, 124, 165], [159, 121, 160], [154, 118, 156], [158, 115, 159], [150, 112, 155]]) R(x0, y, x1, y, '#');   // a shelf up the west wall
-  m.upgrades.push({ x: 152, gy: 112, kind: 'wide', amt: 6, name: 'Wide Lens' });
-  m.lamps.push({ x: 182, gy: 112 });
-  m.enemies.push({ t: 'bloat', x: 175, y: 108 }, { t: 'bloat', x: 198, y: 112 }, { t: 'bloat', x: 222, y: 116 }, { t: 'bloat', x: 238, y: 106, elite: true },
-    { t: 'bloat', x: 166, y: 106, swarm: 5 }, { t: 'bloat', x: 205, y: 120, size: 'big' }, { t: 'shell', x: 190, y: 127, size: 'big' },
-    { t: 'murk', x: 225, y: 127, swarm: 4 }, { t: 'drip', x: 186, y: 108 }, { t: 'drip', x: 226, y: 106 }, { t: 'wing', x: 158, y: 104, swarm: 3 });
-  m.areas.push({ name: 'Kelp Deep', theme: 'deep', tier: 4, x0: 140, y0: 100, x1: 267, y1: 131 });
-  // ---- named parts of the old coast (for title cards; theme stays the coast)
-  m.areas.push({ name: 'Wreck Heights', theme: 'shore', tier: 2, x0: 94, y0: 43, x1: 153, y1: 58 },
-               { name: 'Glasswater Caverns', theme: 'shore', tier: 3, x0: 164, y0: 85, x1: 255, y1: 99 },
-               { name: 'Lamp Tower', theme: 'shore', tier: 3, x0: 246, y0: 42, x1: 262, y1: 96 },
-               { name: 'Driftwood Shore', theme: 'shore', tier: 1, x0: 65, y0: 59, x1: 200, y1: 84 });
-}
 function areaAt(tx, ty) { for (const a of AREAS) if (tx >= a.x0 && tx <= a.x1 && ty >= a.y0 && ty <= a.y1) return a; return null; }
-let OFFICIAL = null, customActive = false;                       // OFFICIAL is captured once at start-up; customActive: this session plays the editor map
 let AREAS = [];
-function customMap() { try { const m = JSON.parse(localStorage.getItem(MAP_KEY) || 'null'); return m && m.v === 1 && m.rev === MAP_REV && Array.isArray(m.rows) ? m : null; } catch (e) { return null; } }
-// The game always starts on the official map; a saved editor map is played only after leaving the editor (for that session).
-function currentMap() { return (customActive && customMap()) || OFFICIAL; }
 function loadMap(m) {
   W = m.w || 400; H = m.h || 200; SKY = !!m.sky; SEA_ROW = m.sea || 0;
   grid = [];
@@ -932,11 +742,7 @@ const isSolid = (x, y) => { const c = tileAt(x, y); return c === '#' || c === 'D
 const blocksLight = (x, y) => { const c = tileAt(x, y); return c === '#' || c === 'D' || c === 'G' || c === 'I' || c === 'R' || c === 'B'; };
 /* Water glass: tanks bend the lantern's light. A prism tank turns it toward its base; a lens bowl
    gathers it to a focal point. Darkglass ('G') shrugs off diffuse light but shatters under a focus. */
-let TANK_DEF = [
-  { x: 103, y: 54, w: 2, h: 2, kind: 'lens', f: 115, axis: [1, 0] },
-  { x: 166, y: 26, w: 3, h: 2, kind: 'lens', f: 90, axis: [0, 1] },
-  { x: 176, y: 30, w: 1, h: 2, kind: 'prism', base: [0, -1], bend: 30 },
-];
+let TANK_DEF = [];
 let tanks = [], seals = [];
 function tankAt(tx, ty) { for (const t of tanks) if (tx >= t.x && tx < t.x + t.w && ty >= t.y && ty < t.y + t.h) return t; return null; }
 function sealAt(tx, ty) { for (const sl of seals) if (!sl.broken && sl.tiles.some(([x, y]) => x === tx && y === ty)) return sl; return null; }
@@ -959,28 +765,7 @@ const isPlatform = (x, y) => tileAt(x, y) === '=' && hiddenLit(x, y);
 const floorBelow = (x, y) => { while (y < H && !isSolid(x, y)) y++; return y; };
 
 let SPAWN = { x: 3 * TILE + 7, y: 40 * TILE - 28 };
-let LORE = [
-  { x: 10, gy: 40, title: "Keeper's Log I: The First Light",
-    text: "First entry.\nThe Pharos of Alexandria went up around 280 BCE: a tower perhaps a hundred metres tall with a fire on top, so ships could find the harbour at night. It was one of the Seven Wonders. Earthquakes brought it down.\nThe dark here was already old when the Pharos was new. Keep the lantern lit." },
-  { x: 26, gy: 40, title: "Keeper's Log II: Wickies",
-    text: "They called us wickies, after the wicks. Trim them straight and the flame burns clean; let them go ragged and the glass is black with soot by morning. Most nights, that was the whole job.\nThe walkways along this shore only show in light. Hold the lantern close and walk where it shows you." },
-  { x: 43, gy: 40, title: "Keeper's Log III: Fresnel's Rings",
-    text: "Fresnel, 1822. Instead of one great lump of glass, rings of prisms set around a small lens. The same bend for a fraction of the weight, and a beam that carried twenty miles out to sea.\nEvery lens in the Great Lighthouse came from that idea. Every shard you pick up is a piece of one." },
-  { x: 68, gy: 40, title: "Keeper's Log IV: Every Light Has a Name",
-    text: "Every lighthouse flashes its own pattern. Two quick flashes every ten seconds. One long, then dark. Sailors count the flashes and know which coast they're on. By day the towers wear painted bands instead.\nOurs was red and white. The paint is long gone." },
-  { x: 92, gy: 40, title: "Keeper's Log V: Angles",
-    text: "Light leaves a mirror at the same angle it struck it. Set a mirror at forty-five degrees and a beam turns a clean corner.\nThe mirrors here still turn in their frames. Turn them right and the beam finds the crystal." },
-  { x: 33, gy: 18, title: "Keeper's Log VI: Orders of Glass",
-    text: "Lenses were sold by order. Sixth order for a harbour light, small enough to carry. First order for the great coastal towers: taller than a man, and more than a tonne of glass.\nRumour among the wreck-pickers: an oil flask sits high in these hulls, on a path only light can show." },
-  { x: 47, gy: 18, title: "Keeper's Log VII: Borrowed Armour",
-    text: "Crabs wear their skeletons on the outside and have to split them open to grow. The shellbacks in these wrecks keep only the front half, a shield held up toward the light.\nGo round. Never at the face." },
-  { x: 135, gy: 56, title: "Keeper's Log VIII: Bent Light",
-    text: "Light changes speed going from air into water or glass, and bends where it crosses. That's refraction. It's why a stick looks broken in a pool, and why a lens works at all.\nWe kept our burning-glasses in bowls of water. A lantern scatters; a bowl gathers. Darkglass gives way to gathered light and to nothing else." },
-  { x: 179, gy: 32, title: "Keeper's Log IX: Newton's Prism",
-    text: "A prism always bends light toward its thicker end, and each colour a little differently.\nI spent a whole winter trying to hit a mark around a corner with nothing but a prism and a lamp. It can be done. The light just has to go the long way." },
-  { x: 178, gy: 8, title: "Keeper's Log X: The Last Keepers",
-    text: "Whale oil, then lard oil, then kerosene, then electricity. Then no keepers at all: nearly every lighthouse runs itself now.\nThis one never learned how. It still needs you." },
-];
+let LORE = [];
 let HOOK_DEF = [], SNAG_DEF = [];
 // Natural Lightline anchors, read from the rock itself: the tip of a thin ledge or branch (rock with air above
 // and below), and the lip of an overhang (air below to hang in, air beside it). Spaced out, kept away from
@@ -999,25 +784,14 @@ function findSnags(get, W, H, hooks = [], bosses = [], noSnag = []) {
   }
   return out;
 }
-let MIRROR_DEF = [{ x: 100, y: 33, d: '/' }, { x: 100, y: 37, d: '/' }, { x: 108, y: 37, d: '\\' }];
-let SRC = { x: 93, y: 33 }, CRY = { x: 108, y: 30 };
-let BEACON_DEF = [{ x: 6, gy: 40 }, { x: 48, gy: 40 }, { x: 88, gy: 40 }, { x: 121, gy: 40 }, { x: 132, gy: 56 }, { x: 172, gy: 8, final: true }];
+let MIRROR_DEF = [];
+let SRC = { x: -5, y: -5 }, CRY = { x: -5, y: -5 };
+let BEACON_DEF = [];
 // Enemies: ground types stand on floor row y; wings hover around row y; drips hang from the ceiling at row y.
-let ENEMY_DEF = [
-  { t: 'murk', x: 25, y: 40 }, { t: 'murk', x: 61, y: 40 }, { t: 'murk', x: 66, y: 40 }, { t: 'murk', x: 104, y: 40 }, { t: 'murk', x: 113, y: 40, elite: true },
-  { t: 'drip', x: 69, y: 26 },
-  { t: 'murk', x: 66, y: 18 }, { t: 'shell', x: 52, y: 18 }, { t: 'wing', x: 42, y: 9 }, { t: 'wing', x: 75, y: 7 },
-  { t: 'murk', x: 146, y: 56, elite: true }, { t: 'murk', x: 168, y: 56 }, { t: 'shell', x: 115, y: 56 }, { t: 'shell', x: 162, y: 56, elite: true },
-  { t: 'wing', x: 120, y: 49 }, { t: 'wing', x: 166, y: 50, elite: true }, { t: 'drip', x: 145, y: 46 }, { t: 'drip', x: 166, y: 46 },
-  { t: 'wing', x: 191, y: 25, elite: true }, { t: 'wing', x: 189, y: 13, elite: true },
-];
-let LAMP_DEF = [{ x: 13, gy: 40 }, { x: 59, gy: 40 }, { x: 110, gy: 40 }, { x: 45, gy: 18 }, { x: 165, gy: 56 }, { x: 186, gy: 32 }];
+let ENEMY_DEF = [];
+let LAMP_DEF = [];
 const lampFY = l => l.gy * TILE - 46, lampZY = l => l.gy * TILE - 18;
-let UPG_DEF = [
-  { x: 86, gy: 9, kind: 'fuel', amt: 25, name: 'Oil Flask' },
-  { x: 95, gy: 56, kind: 'fuel', amt: 25, name: 'Deep Oil Flask' },
-  { x: 167, gy: 24, kind: 'mask', amt: 1, name: 'Glass Heart', sealed: true },   // rests on the ceiling seal; drifts down when freed
-];
+let UPG_DEF = [];
 let upgs = [];
 const freshUpgrades = () => ({ got: new Set(), fuel: 0, masks: 0, power: 0, range: 0, wide: 0, dash: false, blade: false, form: 'beam', prism: false, line: false, ember: false, hue: 'white' });
 let upgrades = freshUpgrades();
@@ -1122,7 +896,7 @@ const TIER = { hp: [0, 0.75, 1, 1.4, 1.9, 2.6], agg: [0, 0.8, 0.95, 1.1, 1.2, 1.
 function tierAt(x, y) {
   const a = areaAt(Math.floor(x / TILE), Math.floor(y / TILE));
   if (a && a.tier) return clamp(Math.round(a.tier), 1, 5);
-  const tx = x / TILE - OX - SX, ty = y / TILE - OY - SY;     // the old coast: deeper in, harder
+  const tx = x / TILE - 130, ty = y / TILE - 74;              // no tier set: further from the west and deeper down is harder (the old coast rule)
   if (ty >= 46 || tx >= 160) return 3;
   if (tx >= 90) return 2;
   return 1;
@@ -1350,11 +1124,7 @@ let titleSave = null, titleSel = 0;                 // the save on this browser 
    ===================================================================== */
 const ZONES = {};
 let zoneId = 'isle', ZST = {}, sail = null;
-function zoneMap(id) {
-  if (id !== 'caves') return ZONES[id];
-  const m = currentMap();                 // the old caves, or the editor's map of them; a way back up is always added
-  return { ...m, passages: [...(m.passages || []), { x: m.spawn.x - 1, gy: m.spawn.gy, to: 'isle', tx: ISLE_CAVE.x, tgy: ISLE_CAVE.gy, label: 'Climb out to the island', kind: 'up' }] };
-}
+const zoneMap = id => ZONES[id];
 function initZone() {                     // fresh state for the zone just loaded
   hidden = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (grid[y][x] === '=') hidden.push({ x, y, a: 0, lit: false });
@@ -1367,7 +1137,7 @@ function initZone() {                     // fresh state for the zone just loade
   crystal = { charge: 0 }; door = { open: false, t: 0, opening: false };
 }
 function goZone(id, tx, tgy, stash = true) {
-  if (boss || !ZONES[id] && id !== 'caves') return;
+  if (boss || !ZONES[id]) return;
   if (stash) ZST[zoneId] = zoneSnap();
   zoneId = id; loadMap(zoneMap(id));
   const s = ZST[id];
@@ -1385,7 +1155,7 @@ const zoneSnap = () => ({ grid, DOOR, hidden, seen, tanks, seals, upgs, beacons,
    Saving: one slot in this browser. Autosaves at beacons, lamps, pickups, fallen guardians, a change of island,
    and when the page is hidden. You come back at your last resting place (the checkpoint), never mid-fight.
    Per island it keeps what changed from the built map (broken seals), what you have charted, lit beacons and lamps,
-   freed pickups. Never during a finale test or on the old caves.
+   freed pickups. Never during a finale test.
    ===================================================================== */
 const SAVE_KEY = 'lumen.save.v1';
 let wantSave = false;
@@ -1405,7 +1175,7 @@ function unpackZone(id, d) {                     // with the zone freshly loaded
   for (const [i, c, n] of d.l) if (lamps[i]) Object.assign(lamps[i], { lit: true, charges: c, lights: n, glow: 1 });
   for (const i of d.f) if (upgs[i]) upgs[i].free = true;
 }
-const canSave = () => !finaleTest && !customActive && zoneId !== 'caves' && P && (state === 'play' || state === 'pause');
+const canSave = () => !finaleTest && P && (state === 'play' || state === 'pause');
 function saveGame() {
   wantSave = false; if (!canSave()) return;
   const zones = {}; for (const id of Object.keys(ZST)) if (ZONES[id]) zones[id] = packZone(id, ZST[id]);
@@ -2693,7 +2463,7 @@ function lensStair(b, dt) {
   b.broken = b.broken.filter(br => br.stage !== 'done');
 }
 // The Gale Roc's perches were placed on the old cave map; arenas stamped onto the islands move with the boss, so do they.
-function rocPerches(d) { const o = (OFFICIAL && OFFICIAL.bosses.find(q => q.id === 'roc')) || d, dx = d.x - o.x, dy = d.y - o.y; return [[251.5, 22], [228.5, 19], [268.5, 31]].map(([x, y]) => [x + dx, y + dy]); }
+function rocPerches(d) { const o = ARENAS.roc.d, dx = d.x - o.x, dy = d.y - o.y; return [[251.5, 22], [228.5, 19], [268.5, 31]].map(([x, y]) => [x + dx, y + dy]); }
 const BOSS_AI = {
   /* The Dark Lens: the lighthouse's own lens, gone wrong. It turns at the top of the tower and gathers the dark the way it
      once gathered the flame. Its three facets (red, blue, white glass on the turning rim) are sealed: light alone does nothing.
@@ -3328,7 +3098,6 @@ function traceBeam() {
    ===================================================================== */
 function tick(dt) {
   if (take('tune')) toggleTune();
-  if (state === 'edit') { clearPressed(); return; }
   if (state === 'title') {
     if (take('line')) finaleTest = (finaleTest + 1) % 3;
     const has = !finaleTest && titleSave;
@@ -3832,7 +3601,7 @@ function drawBackground(c = ctx) {
   g.addColorStop(0, rgb(0)); g.addColorStop(0.6, rgb(1)); g.addColorStop(1, rgb(2));
   c.fillStyle = g; c.fillRect(0, 0, VW, VH);
   // Distant Great Lighthouse (only seen from the coast)
-  const depth = cam.y - (40 + OY + SY) * TILE + 302, lx = 820 - (cam.x - (OX + SX) * TILE) * 0.03, ly = 120 - depth * 0.05, ta = bgCol[5][0] / 255;
+  const depth = cam.y - 114 * TILE + 302, lx = 820 - (cam.x - 130 * TILE) * 0.03, ly = 120 - depth * 0.05, ta = bgCol[5][0] / 255;
   if (ta > 0.02) {
     c.globalAlpha = ta; c.fillStyle = '#0e2740';
     c.beginPath(); c.moveTo(lx - 22, ly + 300); c.lineTo(lx - 13, ly + 40); c.lineTo(lx + 13, ly + 40); c.lineTo(lx + 22, ly + 300); c.fill();
@@ -4911,7 +4680,6 @@ function collectLights() {
 function render() {
   const rs = renderScale;
   ctx.setTransform(rs, 0, 0, rs, 0, 0);
-  if (state === 'edit') { drawEditor(); return; }
   if (state === 'title') { drawTitle(); return; }
   if (state === 'ending') { drawEnding(); return; }
 
@@ -5273,7 +5041,7 @@ function drawLog() {
 const CONTROLS = [
   ['Move', '← →  /  A D'], ['Aim up / down', '↑ ↓  /  W S'], ['Jump (hold = higher)', 'Space / Z / K'],
   ['Lantern beam (hold)', 'X / J  (aim with ↑ ↓ ← →)'], ['Read / turn mirror', 'E / C'], ['Flashstep (once found)', 'Shift / L'], ['Prism colour (once found)', 'Q / U'], ['Lightline (once found)', 'F / I'], ['Light Blade form (once found)', 'V / Y'], ['Ember Shell (once found)', 'R / O'],
-  ['Pause', 'Esc / P'], ['Feel tuning panel', 'T'], ['Map editor', 'M'], ['Low-memory mode', 'G'], ['Touch', 'left stick move · right stick aim & hold light'],
+  ['Pause', 'Esc / P'], ['Feel tuning panel', 'T'], ['Low-memory mode', 'G'], ['Touch', 'left stick move · right stick aim & hold light'],
 ];
 // Entering a region: the keeper's pen writes its name in the margin, underlines it, and marks its danger in flames.
 function drawAreaNote(x, y) {
@@ -5328,10 +5096,10 @@ function drawTitle() {
   } else { ctx.fillStyle = `rgba(242,196,109,${a})`; ctx.font = `18px ${FONT}`; ctx.fillText('Press Enter, Jump, or tap to begin', VW / 2, 380); }
   { const B = FINALE_BTN; ctx.strokeStyle = finaleTest ? 'rgba(242,196,109,.8)' : 'rgba(159,182,192,.35)'; ctx.lineWidth = 1; ctx.strokeRect(B.x, B.y, B.w, B.h);   // playtest switch for the lighthouse finale
     ctx.fillStyle = finaleTest ? '#f2c46d' : 'rgba(159,182,192,.6)'; ctx.font = `14px ${FONT}`; ctx.fillText(`Finale test: ${['off', 'Dark Lens', 'Night Tide'][finaleTest]}  (tap or F)`, VW / 2, B.y + 20); }
-  ctx.fillStyle = 'rgba(159,182,192,.45)'; ctx.font = `13px ${FONT}`; ctx.fillText(customActive ? 'Playing your custom map  ·  M to edit' : 'Controls are on the pause screen', VW / 2, 514);
+  ctx.fillStyle = 'rgba(159,182,192,.45)'; ctx.font = `13px ${FONT}`; ctx.fillText('Controls are on the pause screen', VW / 2, 514);
   drawVersion();
 }
-function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (customActive ? '  ·  custom map' : '') + (lowMem ? '  ·  low-memory mode' + (state === 'pause' ? ' (G: off)' : '') : '') + (bgSoft ? '  ·  CPU background' : '') + (gpuResets ? '  ·  resets ' + gpuResets + ' (' + buildResets + ' near terrain builds)' : ''), VW - 14, VH - 14);
+function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,192,.6)'; ctx.font = `13px ${FONT}`; ctx.fillText('v' + VERSION + (lowMem ? '  ·  low-memory mode' + (state === 'pause' ? ' (G: off)' : '') : '') + (bgSoft ? '  ·  CPU background' : '') + (gpuResets ? '  ·  resets ' + gpuResets + ' (' + buildResets + ' near terrain builds)' : ''), VW - 14, VH - 14);
   if ((state === 'pause' || state === 'title') && resetLog.length) { ctx.font = `12px ${FONT}`; ctx.fillStyle = 'rgba(159,182,192,.5)';
     ctx.textAlign = 'left';
     resetLog.slice(-2).reverse().forEach((r, i) => ctx.fillText(`reset v${r.v} at ${r.x},${r.y} ${r.a}${r.f && r.f !== r.a ? ' from ' + r.f : ''} (${r.w})`, 14, VH - 14 - i * 15)); } }
@@ -5685,371 +5453,12 @@ watchCv(canvas);
 requestAnimationFrame(frame);
 
 // Small hook for automated testing / debugging in the console.
-/* =====================================================================
-   Map editor (M). Desktop only: paint tiles, place objects, check paths,
-   play-test, export/import. The working map autosaves to this browser.
-   ===================================================================== */
-const ED_TILES = [
-  { ch: '#', label: 'Rock', key: '1', col: '#3a5872' }, { ch: '.', label: 'Air', key: '2', col: '#0b1622' },
-  { ch: '~', label: 'Water', key: '3', col: '#1d8a90' }, { ch: '=', label: 'Hidden walk', key: '4', col: '#c9973f' },
-  { ch: 'G', label: 'Darkglass', key: '5', col: '#6a4cb0' }, { ch: 'D', label: 'Crystal door', key: '6', col: '#8a6a3c' },
-  { ch: 'S', label: 'Quicksand', key: '7', col: '#8a6a40' }, { ch: 'I', label: 'Ice', key: '8', col: '#7fc4e0' },
-  { ch: 'R', label: 'Red seal', key: '9', col: '#c0402c' }, { ch: 'B', label: 'Blue seal', key: '0', col: '#3a6ad0' },
-  { ch: 'F', label: 'Fire curtain', key: '', col: '#ff7a2a' },
-];
-const ED_OBJS = [
-  { id: 'select', label: 'Select / move', key: 'V', col: '#e9dcb8' }, { id: 'erase', label: 'Erase object', key: 'X', col: '#d06a5a' },
-  { id: 'spawn', label: 'Start point', col: '#7fd18a' }, { id: 'beacons', label: 'Beacon', col: '#f0a24a' },
-  { id: 'lamps', label: 'Wick-lamp', col: '#ffd27a' }, { id: 'pools', label: 'Murk pool', col: '#8a5ad0' },
-  { id: 'enemies', label: 'Enemy', col: '#c77ad8' }, { id: 'lore', label: 'Lore stone', col: '#6fd6d0' },
-  { id: 'upgrades', label: 'Upgrade', col: '#f2b347' }, { id: 'tanks', label: 'Water tank', col: '#7fd8e6' },
-  { id: 'mirrors', label: 'Mirror', col: '#bfeff0' }, { id: 'src', label: 'Light source', col: '#ffe08a' },
-  { id: 'cry', label: 'Crystal', col: '#8ad8ff' },
-];
-const ED_TEMPL = {
-  beacons: { final: false }, lamps: {}, pools: {}, enemies: { t: 'murk', elite: false },
-  lore: { title: "Keeper's Log", text: 'Write the stone\'s words here.' },
-  upgrades: { kind: 'fuel', amt: 25, name: 'Oil Flask' },
-  tanks: { kind: 'lens', w: 2, h: 2, f: 110, axis: [1, 0], base: [0, -1], bend: 45 }, mirrors: { d: '/' },
-};
-// Editable fields per object kind
-const VEC = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] };
-const vecName = v => Object.keys(VEC).find(k => VEC[k][0] === v[0] && VEC[k][1] === v[1]) || 'up';
-const ED_FIELDS = {
-  beacons: [{ k: 'final', l: 'Gold-rimmed beacon', type: 'check' }],
-  enemies: [{ k: 't', l: 'Type', type: 'select', opts: [['murk', 'Murkling'], ['shell', 'Shellback'], ['wing', 'Gloomwing'], ['drip', 'Dripper'], ['crawler', 'Sand Crawler'], ['wisp', 'Frost Wisp'], ['bloat', 'Bloat']] },
-            { k: 'elite', l: 'Harder variant', type: 'check' },
-            { k: 'size', l: 'Size', type: 'select', opts: [['normal', 'Normal'], ['small', 'Small'], ['big', 'Big']], get: o => o.size || (o.swarm > 1 ? 'small' : 'normal') },
-            { k: 'swarm', l: 'Swarm count', type: 'num' },
-            { k: 'hue', l: 'Colour shield', type: 'select', opts: [['', 'None'], ['red', 'Red'], ['blue', 'Blue']], get: o => o.hue || '' }],
-  lore: [{ k: 'title', l: 'Title', type: 'text' }, { k: 'text', l: 'Text', type: 'area' }],
-  upgrades: [{ k: 'kind', l: 'Kind', type: 'select', opts: [['fuel', 'Oil (fuel)'], ['mask', 'Wick (+1 hit of oil)'], ['power', 'Lens shard (beam power %)'], ['range', 'Long lens (reach px)'], ['wide', 'Wide lens (half-angle °)'], ['dash', 'Flashstep'], ['blade', 'Light Blade'], ['prism', 'Prism (colours)'], ['line', 'Lightline'], ['ember', 'Ember Shell']] },
-             { k: 'amt', l: 'Amount', type: 'num' }, { k: 'name', l: 'Name', type: 'text' }, { k: 'sealed', l: 'Sealed in darkglass', type: 'check' }],
-  tanks: [{ k: 'kind', l: 'Kind', type: 'select', opts: [['lens', 'Lens bowl'], ['prism', 'Prism']] },
-          { k: 'w', l: 'Width', type: 'num' }, { k: 'h', l: 'Height', type: 'num' },
-          { k: 'axis', l: 'Lens axis', type: 'select', opts: [['h', 'Horizontal'], ['v', 'Vertical']], get: o => (o.axis || [1, 0])[0] ? 'h' : 'v', set: (o, v) => { o.axis = v === 'h' ? [1, 0] : [0, 1]; } },
-          { k: 'f', l: 'Lens focus (px)', type: 'num' },
-          { k: 'base', l: 'Prism bends toward', type: 'select', opts: [['up', 'Up'], ['down', 'Down'], ['left', 'Left'], ['right', 'Right']], get: o => vecName(o.base || [0, -1]), set: (o, v) => { o.base = VEC[v].slice(); } },
-          { k: 'bend', l: 'Prism bend (deg)', type: 'num' }],
-  mirrors: [{ k: 'd', l: 'Angle', type: 'select', opts: [['/', '/'], ['\\', '\\']] }],
-};
-const ed = { map: null, grid: null, tool: '#', zoom: 0.5, cx: 0, cy: 0, hover: null, drag: null, sel: null, undo: [], redo: [], check: null, space: false, saveT: 0 };
-const edEl = document.getElementById('ed'), edMsg = document.getElementById('edMsg'), edOpts = document.getElementById('edOpts');
-const edSay = (t, warn) => { edMsg.textContent = t; edMsg.style.color = warn ? '#ff9a7a' : '#f2c46d'; };
-const edSolid = c => c === '#' || c === 'G' || c === 'D' || c === 'I' || c === 'S' || c === 'R' || c === 'B';
-function edSnapshot() { ed.map.rev = MAP_REV; ed.map.rows = ed.grid.map(r => r.join('')); return JSON.stringify(ed.map); }
-function edPush() { ed.undo.push(edSnapshot()); if (ed.undo.length > 80) ed.undo.shift(); ed.redo = []; ed.check = null; }
-function edRestore(json) { ed.map = JSON.parse(json); ed.grid = ed.map.rows.map(r => r.split('')); ed.sel = null; ed.check = null; edBuildOpts(); edAutosave(); }
-function edAutosave() { clearTimeout(ed.saveT); ed.saveT = setTimeout(() => { try { localStorage.setItem(MAP_KEY, edSnapshot()); } catch (e) { edSay('Could not save in this browser.', true); } }, 300); }
-function edSaveNow() { clearTimeout(ed.saveT); try { localStorage.setItem(MAP_KEY, edSnapshot()); } catch (e) {} }
-function edLoad(m) {
-  const map = clone(m);
-  for (const k of ['beacons', 'lamps', 'pools', 'enemies', 'lore', 'upgrades', 'tanks', 'mirrors']) map[k] = map[k] || [];
-  map.rows = Array.from({ length: H }, (_, y) => (map.rows[y] || '').padEnd(W, '#').slice(0, W).replace(/w/g, '.'));
-  map.areas = map.areas || [];
-  map.spawn = map.spawn || { x: 3, gy: 40 };
-  ed.map = map; ed.grid = map.rows.map(r => r.split('')); ed.sel = null; ed.check = null;
-}
-// ---------- open / close
-function enterEditor() {
-  const inCaves = state !== 'title' && P && zoneId === 'caves';
-  W = OFFICIAL.w || 400; H = OFFICIAL.h || 200;              // the editor edits the old caves map
-  if (!ed.map) edLoad(customMap() || OFFICIAL);
-  const fx = !inCaves ? ed.map.spawn.x * TILE : P.x, fy = !inCaves ? ed.map.spawn.gy * TILE : P.y;
-  ed.cx = fx - VW / 2 / ed.zoom; ed.cy = fy - VH / 2 / ed.zoom;
-  state = 'edit'; edEl.hidden = false; canvas.style.cursor = 'crosshair'; edBuildOpts();
-  edSay(customMap() ? 'Editing your map.' : 'Editing a copy of the official map.');
-}
-function exitEditor(atCursor) {
-  edSaveNow(); edEl.hidden = true; canvas.style.cursor = ''; customActive = !!customMap();
-  newGame(); goZone('caves'); state = 'play'; fade = 1; clearPressed();
-  if (atCursor && ed.hover) {
-    const { x, y } = ed.hover; let gy = y; while (gy < H - 1 && !isSolid(x, gy)) gy++;
-    P.x = x * TILE + 7; P.y = gy * TILE - P.h; P.lastSafe = { x: P.x, y: P.y }; checkpoint = { x: P.x, y: P.y }; snapCam();
-  }
-}
-// ---------- objects: where they sit and how to hit them
-function edBoxes() {
-  const out = [], m = ed.map, push = (list, i, o, x, y, w = 1, h = 1) => out.push({ list, i, o, x, y, w, h });
-  push('spawn', -1, m.spawn, m.spawn.x, m.spawn.gy - 1);
-  for (const k of ['beacons', 'lamps', 'pools', 'lore', 'upgrades']) m[k].forEach((o, i) => push(k, i, o, o.x, o.gy - 1));
-  m.enemies.forEach((o, i) => push('enemies', i, o, o.x, o.t === 'murk' || o.t === 'shell' || o.t === 'crawler' ? o.y - 1 : o.y));
-  m.tanks.forEach((o, i) => push('tanks', i, o, o.x, o.y, o.w, o.h));
-  m.mirrors.forEach((o, i) => push('mirrors', i, o, o.x, o.y));
-  if (m.src) push('src', -1, m.src, m.src.x, m.src.y);
-  if (m.cry) push('cry', -1, m.cry, m.cry.x, m.cry.y);
-  return out;
-}
-function edPick(tx, ty) {
-  let best = null, bd = 1.3;
-  for (const b of edBoxes()) {
-    const dx = Math.max(b.x - tx, 0, tx - (b.x + b.w - 1)), dy = Math.max(b.y - ty, 0, ty - (b.y + b.h - 1)), d = Math.hypot(dx, dy);
-    if (d < bd) { bd = d; best = b; }
-  }
-  return best;
-}
-const edFloor = (x, y) => { while (y < H - 1 && !edSolid(ed.grid[y][x])) y++; return y; };
-const edCeil = (x, y) => { while (y > 1 && !edSolid(ed.grid[y - 1][x])) y--; return y; };
-function edPlaceAt(o, list, tx, ty) {          // set an object's position from a clicked tile
-  if (list === 'enemies') { o.x = tx; o.y = o.t === 'wing' || o.t === 'wisp' || o.t === 'bloat' ? ty : o.t === 'drip' ? edCeil(tx, ty) : edFloor(tx, ty); }
-  else if (list === 'tanks' || list === 'mirrors' || list === 'src' || list === 'cry') { o.x = tx; o.y = ty; }
-  else { o.x = tx; o.gy = edFloor(tx, ty); if (list === 'upgrades' && ed.grid[o.gy] && ed.grid[o.gy][tx] === 'G') o.sealed = true; }
-}
-function edPlace(tx, ty) {
-  const t = ed.tool, m = ed.map;
-  if (ed.grid[ty][tx] !== '.' && ed.grid[ty][tx] !== '=' && t !== 'tanks') { edSay('Place objects in open space (air).', true); return; }
-  edPush();
-  if (t === 'spawn') { edPlaceAt(m.spawn, 'spawn', tx, ty); }
-  else if (t === 'src' || t === 'cry') { m[t] = m[t] || {}; edPlaceAt(m[t], t, tx, ty); }
-  else { const o = clone(ED_TEMPL[t]); edPlaceAt(o, t, tx, ty); m[t].push(o); ed.sel = { list: t, i: m[t].length - 1 }; edBuildOpts(); }
-  edAutosave();
-}
-function edDelete(b) {
-  if (!b) return;
-  if (b.list === 'spawn') { edSay('The map needs a start point; move it instead.', true); return; }
-  edPush();
-  if (b.list === 'src' || b.list === 'cry') ed.map[b.list] = null; else ed.map[b.list].splice(b.i, 1);
-  ed.sel = null; edBuildOpts(); edAutosave();
-}
-// ---------- tiles
-function edPaint(tx, ty) { if (tx > 0 && ty > 0 && tx < W - 1 && ty < H - 1) ed.grid[ty][tx] = ed.tool; }
-function edLine(a, b) { const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), 1); for (let i = 0; i <= n; i++) edPaint(Math.round(a.x + (b.x - a.x) * i / n), Math.round(a.y + (b.y - a.y) * i / n)); }
-// ---------- path check (same jump rules the game uses: ~3 tiles up, ~4 across)
-function edReach() {
-  const tank = new Set(); for (const t of ed.map.tanks) for (let y = t.y; y < t.y + t.h; y++) for (let x = t.x; x < t.x + t.w; x++) tank.add(y * W + x);
-  const g = ed.grid, tc = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? '#' : tank.has(y * W + x) ? 'w' : g[y][x];
-  const solid = (x, y) => { const c = tc(x, y); return c === '#' || c === 'G' || c === 'w' || c === 'I' || c === 'R' || c === 'B'; };
-  const plat = (x, y) => solid(x, y) || tc(x, y) === '=' || tc(x, y) === 'S', open = (x, y) => !solid(x, y) && tc(x, y) !== '~' && tc(x, y) !== 'S';
-  const stand = (x, y) => open(x, y) && tc(x, y) !== '=' && plat(x, y + 1) && tc(x, y + 1) !== '~';
-  const land = (x, y) => { while (y < H - 1) { if (!open(x, y)) return -1; if (stand(x, y)) return y * W + x; if (tc(x, y + 1) === '~') return -1; y++; } return -1; };
-  const nb = (x, y) => {
-    const out = new Set(), add = k => { if (k >= 0) out.add(k); };
-    for (const dx of [-1, 1]) if (open(x + dx, y)) {
-      if (stand(x + dx, y)) add(y * W + x + dx);
-      else for (let d = 0; d < 4; d++) { let ok = true; for (let k = 1; k <= 1 + d; k++) if (!open(x + dx * k, y)) { ok = false; break; } if (!ok) break; add(land(x + dx * (1 + d), y)); }
-    }
-    for (let up = 0; up < 4; up++) {
-      let ok = true; for (let k = 0; k <= up; k++) if (!open(x, y - k)) { ok = false; break; } if (!ok) break;
-      const ty = y - up;
-      for (const dx of [-1, 1]) for (let d = 1; d <= 4; d++) { if (!open(x + dx * d, ty)) break; const tx = x + dx * d; if (stand(tx, ty)) add(ty * W + tx); add(land(tx, ty)); }
-      if (up > 0 && stand(x, ty)) add(ty * W + x);
-    }
-    return out;
-  };
-  const cells = [], adj = new Map(), radj = new Map();
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (stand(x, y)) { const k = y * W + x; cells.push(k); radj.set(k, []); }
-  for (const k of cells) adj.set(k, [...nb(k % W, Math.floor(k / W))]);
-  for (const [k, ns] of adj) for (const n of ns) if (radj.has(n)) radj.get(n).push(k);
-  const sp = ed.map.spawn, start = land(sp.x, sp.gy - 1);
-  const bfs = A => { const seen = new Set(start >= 0 ? [start] : []), q = [...seen]; while (q.length) { const c = q.pop(); for (const n of A.get(c) || []) if (!seen.has(n)) { seen.add(n); q.push(n); } } return seen; };
-  const fwd = bfs(adj), back = bfs(radj), oneway = [], unreach = [];
-  for (const k of cells) { if (!fwd.has(k)) unreach.push(k); else if (!back.has(k)) oneway.push(k); }
-  ed.check = { oneway, unreach };
-  if (start < 0) edSay('The start point is not on solid ground.', true);
-  else if (!oneway.length && !unreach.length) edSay('✓ Every spot you can stand on is reachable and has a way back.');
-  else edSay(`${oneway.length} one-way spots (orange: no way back) · ${unreach.length} unreachable (red; rooms behind darkglass show here too).`, !!oneway.length);
-}
-// ---------- panel
-function edButton(parent, label, col, key, on, click) {
-  const b = document.createElement('button');
-  b.innerHTML = `<span class="sw" style="background:${col}"></span>${label}${key ? `<span class="k">${key}</span>` : ''}`;
-  if (on) b.className = 'on'; b.onclick = click; parent.appendChild(b); return b;
-}
-function edBuildTools() {
-  const t = document.getElementById('edTiles'), o = document.getElementById('edObjs'); t.innerHTML = ''; o.innerHTML = '';
-  for (const d of ED_TILES) edButton(t, d.label, d.col, d.key, ed.tool === d.ch, () => { ed.tool = d.ch; ed.sel = null; edBuildTools(); edBuildOpts(); });
-  for (const d of ED_OBJS) edButton(o, d.label, d.col, d.key, ed.tool === d.id, () => { ed.tool = d.id; if (d.id !== 'select') ed.sel = null; edBuildTools(); edBuildOpts(); });
-}
-function edSelObj() { if (!ed.sel) return null; const { list, i } = ed.sel; return list === 'spawn' || list === 'src' || list === 'cry' ? ed.map[list] : ed.map[list][i]; }
-function edBuildOpts() {
-  edBuildTools();
-  const sel = edSelObj(), kind = sel ? ed.sel.list : ED_TEMPL[ed.tool] ? ed.tool : null, obj = sel || (kind ? ED_TEMPL[kind] : null);
-  document.getElementById('edOptsH').textContent = sel ? 'Selected ' + (ED_OBJS.find(d => d.id === kind) || { label: kind }).label.toLowerCase() : kind ? 'New ' + ED_OBJS.find(d => d.id === kind).label.toLowerCase() : 'Options';
-  edOpts.innerHTML = '';
-  document.getElementById('edOptsH').style.display = obj || sel ? '' : 'none';
-  if (!obj || !ED_FIELDS[kind]) { if (sel) { const b = document.createElement('button'); b.textContent = 'Delete'; b.onclick = () => edDelete({ list: ed.sel.list, i: ed.sel.i }); edOpts.appendChild(b); } return; }
-  for (const f of ED_FIELDS[kind]) {
-    if (kind === 'tanks' && ((obj.kind === 'lens' && (f.k === 'base' || f.k === 'bend')) || (obj.kind === 'prism' && (f.k === 'axis' || f.k === 'f')))) continue;
-    if (kind === 'enemies' && f.k === 'elite' && obj.t === 'drip') continue;
-    const lab = document.createElement('label'); if (f.type === 'area') lab.className = 'full';
-    lab.append(f.l + (f.type === 'area' ? '' : ' '));
-    let inp;
-    if (f.type === 'select') { inp = document.createElement('select'); for (const [v, t] of f.opts) { const op = document.createElement('option'); op.value = v; op.textContent = t; inp.appendChild(op); } inp.value = f.get ? f.get(obj) : obj[f.k]; }
-    else if (f.type === 'check') { inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = !!obj[f.k]; }
-    else if (f.type === 'area') { inp = document.createElement('textarea'); inp.value = obj[f.k] || ''; }
-    else { inp = document.createElement('input'); inp.type = f.type === 'num' ? 'number' : 'text'; inp.value = obj[f.k] ?? ''; }
-    const apply = () => {
-      if (sel) edPush();
-      const v = f.type === 'check' ? inp.checked : f.type === 'num' ? Math.max(f.k === 'w' || f.k === 'h' ? 1 : 0, +inp.value || 0) : inp.value;
-      if (f.set) f.set(obj, v); else obj[f.k] = v;
-      if (sel) edAutosave();
-      if (f.type === 'select' || f.type === 'check') edBuildOpts();
-    };
-    inp.addEventListener(f.type === 'text' || f.type === 'area' || f.type === 'num' ? 'change' : 'input', apply);
-    lab.appendChild(inp); edOpts.appendChild(lab);
-  }
-  if (sel) { const b = document.createElement('button'); b.textContent = 'Delete'; b.style.marginTop = '6px'; b.onclick = () => edDelete({ list: ed.sel.list, i: ed.sel.i }); edOpts.appendChild(b); }
-}
-document.getElementById('edPlay').onclick = () => exitEditor(false);
-document.getElementById('edCheck').onclick = () => edReach();
-document.getElementById('edUndo').onclick = () => edUndo();
-document.getElementById('edRedo').onclick = () => edRedo();
-function edUndo() { if (!ed.undo.length) return edSay('Nothing to undo.'); ed.redo.push(edSnapshot()); edRestore(ed.undo.pop()); }
-function edRedo() { if (!ed.redo.length) return edSay('Nothing to redo.'); ed.undo.push(edSnapshot()); edRestore(ed.redo.pop()); }
-document.getElementById('edExport').onclick = () => {
-  const blob = new Blob([edSnapshot()], { type: 'application/json' }), a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'lumen-map.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  edSay('Exported lumen-map.json.');
-};
-document.getElementById('edImport').onclick = () => document.getElementById('edFile').click();
-document.getElementById('edFile').onchange = e => {
-  const file = e.target.files[0]; if (!file) return;
-  file.text().then(t => { const m = JSON.parse(t); if (!m || m.v !== 1 || !Array.isArray(m.rows)) throw new Error('bad'); const stale = m.rev !== MAP_REV; edPush(); edLoad(m); edBuildOpts(); edAutosave();
-      edSay(stale ? 'Imported ' + file.name + '. It was made for an older world; check it before you play it. Official goes back.' : 'Imported ' + file.name + '.', stale); })
-    .catch(() => edSay('That file is not a Lumen map.', true));
-  e.target.value = '';
-};
-document.getElementById('edCopy').onclick = () => {
-  const s = edSnapshot(); (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => edSay('Map JSON copied.')).catch(() => prompt('Copy map JSON:', s));
-};
-document.getElementById('edRevert').onclick = () => {
-  if (!confirm('Replace your map with the official one? (Undo can bring yours back while the editor is open.)')) return;
-  edPush(); edLoad(OFFICIAL); try { localStorage.removeItem(MAP_KEY); customActive = false; } catch (e) {} edBuildOpts(); edSay('Back to the official map.');
-};
-// ---------- mouse
-const edMouse = e => { const r = canvas.getBoundingClientRect(), sx = (e.clientX - r.left) / r.width * VW, sy = (e.clientY - r.top) / r.height * VH; return { sx, sy, x: clamp(Math.floor((ed.cx + sx / ed.zoom) / TILE), 0, W - 1), y: clamp(Math.floor((ed.cy + sy / ed.zoom) / TILE), 0, H - 1) }; };
-canvas.addEventListener('contextmenu', e => { if (state === 'edit') e.preventDefault(); });
-canvas.addEventListener('mousedown', e => {
-  if (state !== 'edit') return;
-  e.preventDefault(); const m = edMouse(e);
-  if (e.button === 2 || e.button === 1 || (e.button === 0 && ed.space)) { ed.drag = { pan: true, sx: m.sx, sy: m.sy, cx: ed.cx, cy: ed.cy }; return; }
-  if (e.button !== 0) return;
-  const tileTool = ED_TILES.some(d => d.ch === ed.tool);
-  if (tileTool) {
-    edPush();
-    if (e.shiftKey) ed.drag = { rect: true, a: { x: m.x, y: m.y }, b: { x: m.x, y: m.y } };
-    else { edPaint(m.x, m.y); ed.drag = { paint: true, last: { x: m.x, y: m.y } }; }
-  } else if (ed.tool === 'select') {
-    const b = edPick(m.x, m.y); ed.sel = b ? { list: b.list, i: b.i } : null; edBuildOpts();
-    if (b) ed.drag = { move: true, moved: false };
-  } else if (ed.tool === 'erase') edDelete(edPick(m.x, m.y));
-  else edPlace(m.x, m.y);
-});
-addEventListener('mousemove', e => {
-  if (state !== 'edit') return;
-  const m = edMouse(e); ed.hover = { x: m.x, y: m.y };
-  const d = ed.drag; if (!d) return;
-  if (d.pan) { ed.cx = d.cx - (m.sx - d.sx) / ed.zoom; ed.cy = d.cy - (m.sy - d.sy) / ed.zoom; }
-  else if (d.paint) { edLine(d.last, m); d.last = { x: m.x, y: m.y }; }
-  else if (d.rect) d.b = { x: m.x, y: m.y };
-  else if (d.move && ed.sel) { if (!d.moved) { edPush(); d.moved = true; } edPlaceAt(edSelObj(), ed.sel.list, m.x, m.y); }
-});
-addEventListener('mouseup', () => {
-  if (state !== 'edit' || !ed.drag) return;
-  const d = ed.drag; ed.drag = null;
-  if (d.rect) for (let y = Math.min(d.a.y, d.b.y); y <= Math.max(d.a.y, d.b.y); y++) for (let x = Math.min(d.a.x, d.b.x); x <= Math.max(d.a.x, d.b.x); x++) edPaint(x, y);
-  if (d.paint || d.rect || d.moved) { edAutosave(); if (d.moved) edBuildOpts(); }
-});
-canvas.addEventListener('wheel', e => {
-  if (state !== 'edit') return;
-  e.preventDefault(); const m = edMouse(e), wx = ed.cx + m.sx / ed.zoom, wy = ed.cy + m.sy / ed.zoom;
-  ed.zoom = clamp(ed.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 0.12, 2);
-  ed.cx = wx - m.sx / ed.zoom; ed.cy = wy - m.sy / ed.zoom;
-}, { passive: false });
-// ---------- keys
-const edKeys = {};
 addEventListener('keydown', e => {
   if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-  if (e.code === 'KeyM' && !e.repeat && (state === 'title' || state === 'play' || state === 'pause')) { e.preventDefault(); enterEditor(); return; }
-  if (e.code === 'KeyG' && !e.repeat && state === 'pause') { e.preventDefault(); setLowMem(!lowMem); return; }   // low-memory mode on/off
-  if (state !== 'edit') return;
-  e.preventDefault(); edKeys[e.code] = true;
-  if (e.repeat) return;
-  if (e.code === 'KeyM' || e.code === 'Enter') return exitEditor(false);
-  if (e.code === 'KeyF') return exitEditor(true);
-  if (e.code === 'Space') ed.space = true;
-  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') return e.shiftKey ? edRedo() : edUndo();
-  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') return edRedo();
-  if (e.code === 'Delete' || e.code === 'Backspace') return edDelete(ed.sel && { list: ed.sel.list, i: ed.sel.i });
-  const tile = ED_TILES.find(d => 'Digit' + d.key === e.code); if (tile) { ed.tool = tile.ch; ed.sel = null; edBuildOpts(); }
-  if (e.code === 'KeyV') { ed.tool = 'select'; edBuildOpts(); }
-  if (e.code === 'KeyX') { ed.tool = 'erase'; ed.sel = null; edBuildOpts(); }
-  if (e.code === 'KeyC') edReach();
+  if (e.code === 'KeyG' && !e.repeat && state === 'pause') { e.preventDefault(); setLowMem(!lowMem); }   // low-memory mode on/off
 });
-addEventListener('keyup', e => { edKeys[e.code] = false; if (e.code === 'Space') ed.space = false; });
-// ---------- drawing
-function edIcon(b, sx, sy, ts) {
-  const o = b.o, s = Math.max(ts, 9), cx = sx + ts * b.w / 2, cy = sy + ts * b.h / 2;
-  const disc = (col, letter, ring) => {
-    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, cy, s * 0.42, 0, 7); ctx.fill();
-    if (ring) { ctx.strokeStyle = ring; ctx.lineWidth = 2; ctx.stroke(); }
-    if (s >= 12) { ctx.fillStyle = '#08121c'; ctx.font = `bold ${Math.round(s * 0.5)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(letter, cx, cy + 1); ctx.textBaseline = 'alphabetic'; }
-  };
-  const L = b.list;
-  if (L === 'spawn') disc('#7fd18a', 'S');
-  else if (L === 'beacons') disc('#f0a24a', o.final ? '★' : 'B');
-  else if (L === 'lamps') disc('#ffd27a', 'L');
-  else if (L === 'pools') { ctx.fillStyle = '#8a5ad0'; ctx.beginPath(); ctx.ellipse(cx, sy + ts * 0.85, s * 0.6, s * 0.25, 0, 0, 7); ctx.fill(); }
-  else if (L === 'lore') disc('#6fd6d0', 'i');
-  else if (L === 'upgrades') disc(o.kind === 'mask' ? '#a8dcff' : o.kind === 'dash' || o.kind === 'blade' || o.kind === 'prism' || o.kind === 'line' || o.kind === 'ember' ? '#ff9a4a' : o.kind === 'fuel' || !o.kind ? '#f2b347' : '#e8f6ff', { mask: '♥', power: '◆', range: 'L', wide: 'W', dash: '»', blade: '/', line: '~', ember: '*', prism: '△' }[o.kind] || '+', o.sealed ? '#b48cff' : null);
-  else if (L === 'enemies') disc({ murk: '#9a6ad8', shell: '#8b93a8', wing: '#7a7ae0', drip: '#5ab0c0', crawler: '#c9a86a', wisp: '#bfe8ff', bloat: '#4fb07a' }[o.t], (l => (o.size === 'big' ? l.toUpperCase() : l) + (o.swarm > 1 ? o.swarm : ''))({ murk: 'm', shell: 's', wing: 'w', drip: 'd', crawler: 'c', wisp: 'f', bloat: 'b' }[o.t]), o.elite ? '#ff7ac8' : null);
-  else if (L === 'tanks') {
-    ctx.fillStyle = 'rgba(80,190,210,.35)'; ctx.fillRect(sx, sy, ts * o.w, ts * o.h);
-    ctx.strokeStyle = '#9fe6f0'; ctx.lineWidth = 1.5; ctx.strokeRect(sx + 1, sy + 1, ts * o.w - 2, ts * o.h - 2);
-    if (o.kind === 'lens') { ctx.beginPath(); ctx.ellipse(cx, cy, ts * o.w / 2 - 3, ts * o.h / 2 - 3, 0, 0, 7); ctx.stroke(); }
-    else { const v = o.base || [0, -1]; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + v[0] * ts * o.w / 2, cy + v[1] * ts * o.h / 2); ctx.stroke(); }
-  }
-  else if (L === 'mirrors') { ctx.strokeStyle = '#bfeff0'; ctx.lineWidth = 3; ctx.beginPath(); if (o.d === '/') { ctx.moveTo(sx + 2, sy + ts - 2); ctx.lineTo(sx + ts - 2, sy + 2); } else { ctx.moveTo(sx + 2, sy + 2); ctx.lineTo(sx + ts - 2, sy + ts - 2); } ctx.stroke(); }
-  else if (L === 'src') disc('#ffe08a', '☼');
-  else if (L === 'cry') disc('#8ad8ff', '◆');
-}
-function drawEditor() {
-  const z = ed.zoom, ts = TILE * z;
-  // pan with keys
-  const pan = 600 / z / 60;
-  if (edKeys.KeyA || edKeys.ArrowLeft) ed.cx -= pan; if (edKeys.KeyD || edKeys.ArrowRight) ed.cx += pan;
-  if (edKeys.KeyW || edKeys.ArrowUp) ed.cy -= pan; if (edKeys.KeyS || edKeys.ArrowDown) ed.cy += pan;
-  ctx.fillStyle = '#04080e'; ctx.fillRect(0, 0, VW, VH);
-  const x0 = Math.max(0, Math.floor(ed.cx / TILE)), y0 = Math.max(0, Math.floor(ed.cy / TILE));
-  const x1 = Math.min(W - 1, Math.ceil((ed.cx + VW / z) / TILE)), y1 = Math.min(H - 1, Math.ceil((ed.cy + VH / z) / TILE));
-  const SX = x => (x * TILE - ed.cx) * z, SY = y => (y * TILE - ed.cy) * z;
-  const col = { '#': '#2b4258', '.': '#0b1622', '~': '#1a7c84', '=': '#0b1622', 'G': '#4e3888', 'D': '#7a5a34', 'S': '#7a5c36', 'I': '#6fb0cc', 'R': '#a03a2a', 'B': '#2a4ea0', 'F': '#c05a1a' };
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const c = ed.grid[y][x]; ctx.fillStyle = col[c] || '#2b4258'; ctx.fillRect(SX(x), SY(y), ts + 0.6, ts + 0.6);
-    if (c === '#' && y > 0 && ed.grid[y - 1][x] !== '#' && ed.grid[y - 1][x] !== 'D') { ctx.fillStyle = '#4f8f86'; ctx.fillRect(SX(x), SY(y), ts + 0.6, Math.max(1, ts * 0.12)); }
-    if (c === '=') { ctx.strokeStyle = '#c9973f'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.strokeRect(SX(x) + 1, SY(y) + 1, ts - 2, ts * 0.35); ctx.setLineDash([]); }
-  }
-  if (ts >= 14) {
-    ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1; ctx.beginPath();
-    for (let x = x0; x <= x1 + 1; x++) { ctx.moveTo(SX(x), SY(y0)); ctx.lineTo(SX(x), SY(y1 + 1)); }
-    for (let y = y0; y <= y1 + 1; y++) { ctx.moveTo(SX(x0), SY(y)); ctx.lineTo(SX(x1 + 1), SY(y)); }
-    ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(242,196,109,.5)'; ctx.lineWidth = 2; ctx.strokeRect(SX(0), SY(0), W * ts, H * ts);
-  if (ed.check) {
-    for (const [arr, c] of [[ed.check.unreach, 'rgba(230,70,60,.5)'], [ed.check.oneway, 'rgba(255,160,40,.65)']]) {
-      ctx.fillStyle = c; for (const k of arr) { const x = k % W, y = Math.floor(k / W); ctx.fillRect(SX(x), SY(y) + ts * 0.55, ts, ts * 0.45); }
-    }
-  }
-  for (const b of edBoxes()) {
-    if (b.x + b.w < x0 - 1 || b.x > x1 + 1 || b.y + b.h < y0 - 1 || b.y > y1 + 1) continue;
-    edIcon(b, SX(b.x), SY(b.y), ts);
-    if (ed.sel && ed.sel.list === b.list && ed.sel.i === b.i) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.strokeRect(SX(b.x) - 3, SY(b.y) - 3, ts * b.w + 6, ts * b.h + 6); ctx.setLineDash([]); }
-  }
-  const d = ed.drag;
-  if (d && d.rect) { const ax = Math.min(d.a.x, d.b.x), ay = Math.min(d.a.y, d.b.y); ctx.strokeStyle = '#f2c46d'; ctx.lineWidth = 2; ctx.strokeRect(SX(ax), SY(ay), (Math.abs(d.b.x - d.a.x) + 1) * ts, (Math.abs(d.b.y - d.a.y) + 1) * ts); }
-  else if (ed.hover) { ctx.strokeStyle = 'rgba(242,196,109,.9)'; ctx.lineWidth = 1.5; ctx.strokeRect(SX(ed.hover.x), SY(ed.hover.y), ts, ts); }
-  // status bar
-  const toolName = (ED_TILES.find(t => t.ch === ed.tool) || ED_OBJS.find(t => t.id === ed.tool) || {}).label;
-  ctx.fillStyle = 'rgba(4,10,18,.85)'; ctx.fillRect(0, VH - 26, VW, 26);
-  ctx.fillStyle = '#d9e6ea'; ctx.font = '12px system-ui'; ctx.textAlign = 'right';
-  ctx.fillText(`${toolName}   ·   tile ${ed.hover ? ed.hover.x + ', ' + ed.hover.y : '-'}   ·   zoom ${Math.round(z * 100)}%   ·   M play   F play here`, VW - 12, VH - 9);
-}
-OFFICIAL = officialMap(); for (const id of ZONE_ORDER) ZONES[id] = ISLES[id](); ZONES.tower = buildTower(); ZONES.gallery = buildGallery(); titleSave = readSave();
-try { const raw = localStorage.getItem(MAP_KEY);                 // an editor map from an older official map: set it aside
-  if (raw && !customMap()) { localStorage.setItem(MAP_OLD_KEY, raw); localStorage.removeItem(MAP_KEY); }
-} catch (e) {}
-window.__lumen = { saveGame, readSave, continueGame, get bossesDown() { return bossesDown; }, get checkpoint() { return checkpoint; }, findSnags, snags: () => SNAG_DEF, hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: [...ZONE_ORDER, 'tower', 'gallery'] }), get zone() { return zoneId; }, get boss() { return boss; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
+for (const id of ZONE_ORDER) ZONES[id] = ISLES[id](); ZONES.tower = buildTower(); ZONES.gallery = buildGallery(); titleSave = readSave();
+window.__lumen = { saveGame, readSave, continueGame, get bossesDown() { return bossesDown; }, get checkpoint() { return checkpoint; }, findSnags, snags: () => SNAG_DEF, hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: [...ZONE_ORDER, 'tower', 'gallery'] }), get zone() { return zoneId; }, get boss() { return boss; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
 })();
 </script>
 </body>
