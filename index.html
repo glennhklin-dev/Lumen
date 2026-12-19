@@ -216,6 +216,8 @@ const TDEF = [
   {k:'lineRange',    v:360,  min:160, max:600,  s:10,   l:'Lightline reach'},
   {k:'lineSpeed',    v:900,  min:300, max:1600, s:20,   l:'Lightline speed'},
   {k:'lineHang',     v:0.6,  min:0,   max:2,    s:0.05, l:'Lightline hang time'},
+  {k:'lineBounce',   v:1.25, min:0.5, max:2.5,  s:0.05, l:'Lightline: jump-off bounce (x a jump)'},
+  {k:'lineCarry',    v:0.6,  min:0,   max:1.2,  s:0.05, l:'Lightline: zip speed kept when you jump off mid-zip'},
   {k:'lineCost',     v:6,    min:0,   max:40,   s:1,    l:'Lightline oil cost'},
   {k:'emberTime',    v:1.1,  min:0.3, max:3,    s:0.05, l:'Ember Shell duration'},
   {k:'emberCooldown',v:1.4,  min:0,   max:5,    s:0.1,  l:'Ember Shell cooldown'},
@@ -255,7 +257,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.54.0';
+const VERSION = '0.54.1';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -1796,7 +1798,7 @@ function tickPlayer(dt) {
     }
   }
   if (p.grabbed) { p.vx = 0; p.vy = 0; p.x += (p.grabbed.x + p.grabbed.w / 2 - p.w / 2 - p.x) * Math.min(1, dt * 8); p.grounded = true; }
-  else if (p.line && tickLine(p, dt, jumpNow, lineNow, lineAim(p, ix, U, D))) { }
+  else if (p.line && tickLine(p, dt, jumpNow, lineNow, lineAim(p, ix, U, D), ix)) { }
   else {
   // Ground underfoot: ice is slick, quicksand drags and swallows
   const fcx = Math.floor((p.x + p.w / 2) / TILE), onIce = p.grounded && tileAt(fcx, Math.floor((p.y + p.h + 1) / TILE)) === 'I';
@@ -2362,13 +2364,23 @@ function startLine(p, a) {
   return true;
 }
 // Returns true while the line carries you (normal movement is skipped).
-function tickLine(p, dt, jumpNow, lineNow, aim) {
+// Letting go flings you: up (a bounce bigger than a jump), keeping the zip's sideways speed or the way you lean,
+// with your air jump and Flashstep back, so you can cast again at the top of the arc.
+function lineRelease(p, k, ix) {
+  const L = p.line, zip = L.hang === null;
+  p.line = null; p.jumping = false; p.jumpBuf = 0; p.airJump = true; p.airDash = true;
+  p.vy = Math.min(zip ? p.vy * T.lineCarry : 0, -jumpVel() * k);
+  p.vx = zip ? p.vx * T.lineCarry + ix * T.runSpeed * 0.4 : ix * T.runSpeed * 1.1;
+  if (ix) p.facing = ix;
+  p.sx = 0.8; p.sy = 1.25; burst(p.x + p.w / 2, p.y + p.h, 10, { color: '#fff0c8', add: true, ang: Math.PI / 2, spread: 0.9, smin: 40, smax: 160, lmin: 0.15, lmax: 0.35 });
+}
+function tickLine(p, dt, jumpNow, lineNow, aim, ix = 0) {
   const L = p.line; L.t += dt; p.grounded = false;
-  if (jumpNow) { p.line = null; p.vy = -jumpVel(); p.jumping = true; p.jumpBuf = 0; p.vx *= 0.4; p.sx = 0.85; p.sy = 1.2; return true; }
+  if (jumpNow) { lineRelease(p, T.lineBounce, ix); return true; }
   if (lineNow) { const nx = pickAnchor(p, aim, L.a); if (nx && startLine(p, nx)) return true; }
   if (L.hang !== null) {
     L.hang -= dt; p.vx = 0; p.vy = 0;
-    if (L.hang <= 0) p.line = null;
+    if (L.hang <= 0) lineRelease(p, 0.55, ix);                  // hung too long: a small hop off, not a dead drop
     return true;
   }
   const tx = L.x - p.w / 2, ty = L.y + 2, dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy), step = T.lineSpeed * dt;
