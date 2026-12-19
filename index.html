@@ -189,6 +189,8 @@ const TDEF = [
   {k:'flareCost',    v:40,   min:0,   max:100,  s:5,    l:'Signal flare (ride from anywhere) oil cost'},
   {g:'Light'},
   {k:'lanternRadius',v:150,  min:80,  max:300,  s:5,    l:'Lantern radius (px)'},
+  {k:'rainDim',      v:0.22, min:0,   max:0.6,  s:0.02, l:'Weather: lantern lost in full rain'},
+  {k:'gustForce',    v:210,  min:0,   max:500,  s:10,   l:'Weather: gust push (px/s)'},
   {k:'coldDrain',    v:6,    min:0,   max:30,   s:0.5,  l:'Cold sea: oil drained per second'},
   {k:'lensDrain',    v:70,   min:0,   max:120,  s:1,    l:'Dark Lens: oil its beam drinks per second'},
   {k:'lensBite',     v:0.7,  min:0.2, max:4,    s:0.1,  l:'Dark Lens: seconds in its beam, lantern empty, per hit'},
@@ -219,7 +221,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.57.0';
+const VERSION = '0.58.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -802,7 +804,7 @@ const HUES = {
   blue:  { rng: 0.8, half: 1.5, pow: 1.15, t1: 'rgb(92,116,170)', t2: 'rgb(140,182,255)', col: '#8ab8ff' },
 };
 const hueNow = () => HUES[upgrades.hue] || HUES.white;
-const beamRangeNow = () => (T.beamRange + upgrades.range) * hueNow().rng, beamHalfNow = () => (T.beamHalfAngle + upgrades.wide) * hueNow().half, beamPower = () => (1 + upgrades.power / 100) * hueNow().pow;
+const beamRangeNow = () => (T.beamRange + upgrades.range) * hueNow().rng * (1 - rainDim() * 0.5), beamHalfNow = () => (T.beamHalfAngle + upgrades.wide) * hueNow().half, beamPower = () => (1 + upgrades.power / 100) * hueNow().pow;
 // What each kind of find does, and how the reveal screen describes it
 const UPG_KINDS = {
   fuel:    { head: 'Lantern upgrade found', desc: 'Your lantern holds more oil. The beam burns longer.' },
@@ -1678,6 +1680,7 @@ function tickPlayer(dt) {
   p.vx = approach(p.vx, ix * T.runSpeed * (p.beamOn ? T.beamMoveMult : 1) * (inSand ? 0.45 : 1) * (p.chill > 0 ? 0.6 : 1) * (swim && !p.grounded ? 0.6 : 1), a * dt);
 
   if (windForce) moveX(p, windForce * dt);                     // the Roc's gale
+  if (wx.push) moveX(p, wx.push * (p.grounded ? 0.55 : 1) * dt);   // a gust on the open stacks
   // Flashstep: blink along your aim (the beam's direction while it burns); once per jump
   if (p.grounded) p.airDash = true;
   p.dashCD -= dt; if (p.dashT > 0) p.dashT -= dt;
@@ -3222,7 +3225,7 @@ function tick(dt) {
     b.near = near;
   }
 
-  tickLamps(dt); tickEmbers(dt);
+  tickLamps(dt); tickEmbers(dt); tickWeather(dt);
   for (const u of upgs) {
     if (upgrades.got.has(u.i) || !u.free) continue;
     if (u.sealed) {                                     // freed from a seal: drifts down to you on the light
@@ -3338,6 +3341,7 @@ function lanternR() {
   if (p.beamOn) r *= 0.8;          // light is focused into the beam
   if (p.burnout) r *= 0.7 + 0.04 * Math.sin(time * 20);
   if (p.dimT > 0) r *= 0.5;
+  r *= 1 - rainDim();
   if (p.inv > 0 && p.hurtLock > -0.3) r *= 0.75 + 0.25 * Math.random();
   return r;
 }
@@ -3641,6 +3645,61 @@ function drawNightSky(c) {
     c.fillStyle = 'rgba(190,205,240,.22)';
     for (let i = 0; i < 16; i++) { const y = hy + 4 + i * 6, w = 30 + bhash(i, 3) * 50 + Math.sin(time * 1.3 + i) * 8; if (y > 0 && y < VH) c.fillRect(mp.x - w / 2 + (bhash(i, 5) - 0.5) * 30, y, w, 1.5); }
   }
+}
+/* =====================================================================
+   Weather (v0.58), one kind per island. Rain (Keeper's Isle in showers, Wreck Reef steady) dims the lantern and
+   shortens the beam while you stand under open sky. Gale Stacks has gusts: the air streams first (warning), then
+   the gust shoves you sideways, less on the ground, not at all behind rock. Rime snow and Caldera ash are only seen.
+   No weather touches play during a guardian fight.
+   ===================================================================== */
+const WEATHER = { isle: { rain: 0.55, shower: true }, gale: { gust: 1 }, rime: { snow: 1 }, ember: { ash: 1 }, reef: { rain: 1 } };
+const wx = { rain: 0, cyc: 0, push: 0, g: { st: 'calm', t: 5, dir: 1, k: 0 }, seen: {} };
+const WXSEED = (() => { const r = mulberry(57); return Array.from({ length: 240 }, () => ({ u: r(), v: r(), s: 0.7 + r() * 0.6, p: r() * 6 })); })();
+const underSky = (px, py) => { if (!SKY) return false; const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE); return tx >= 0 && tx < W && ty < skyTop[tx]; };
+const rainDim = () => boss || !P ? 0 : T.rainDim * wx.rain * (underSky(P.x + P.w / 2, P.y) ? 1 : 0.35);
+function tickWeather(dt) {
+  const w = WEATHER[zoneId] || {};
+  wx.cyc += dt;
+  const want = w.rain ? w.rain * (w.shower ? (Math.sin(wx.cyc * 2 * Math.PI / 80) > -0.2 ? 1 : 0.08) : 1) : 0;
+  wx.rain = approach(wx.rain, want, dt * 0.08);
+  if (wx.rain > 0.5 && !wx.seen.rain) { wx.seen.rain = true; toast('Rain. The lantern reaches less far under open sky.', 2.8); }
+  const G = wx.g; wx.push = 0;
+  if (!w.gust || boss) { G.st = 'calm'; G.k = approach(G.k, 0, dt * 2); return; }
+  G.t -= dt;
+  if (G.st === 'calm' && G.t <= 0) { G.st = 'warn'; G.t = 1.3; G.dir = Math.random() < 0.5 ? -1 : 1; if (!wx.seen.gust) { wx.seen.gust = true; toast('The air streams. A gust is coming: get behind rock, or brace on the ground.', 3.2); } }
+  else if (G.st === 'warn' && G.t <= 0) { G.st = 'blow'; G.t = rnd(2.2, 3); }
+  else if (G.st === 'blow' && G.t <= 0) { G.st = 'calm'; G.t = rnd(5, 9); }
+  G.k = approach(G.k, G.st === 'blow' ? 1 : G.st === 'warn' ? 0.25 : 0, dt * (G.st === 'blow' ? 2.5 : 1.5));
+  if (G.st === 'blow' && P && underSky(P.x + P.w / 2, P.y + 4)) wx.push = G.dir * T.gustForce * G.k;
+}
+function drawWeather() {                          // screen space, after the darkness; only where the sky is open
+  if (!SKY) return;
+  const w = WEATHER[zoneId] || {}, sky = (sx, sy) => underSky(sx + cam.x, sy + cam.y);
+  ctx.save();
+  if (wx.rain > 0.02) {
+    const n = Math.round(200 * wx.rain), sl = 0.22; ctx.strokeStyle = 'rgba(170,195,225,.28)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 0; i < n; i++) { const d = WXSEED[i], fall = 760 * d.s;
+      const sy = ((d.v * (VH + 40) + time * fall - cam.y * 0.6) % (VH + 40) + VH + 40) % (VH + 40) - 20, sx = ((d.u * (VW + 80) - cam.x * 0.6 + sy * sl) % (VW + 80) + VW + 80) % (VW + 80) - 40;
+      if (!sky(sx, sy)) continue; ctx.moveTo(sx, sy); ctx.lineTo(sx - 16 * sl * d.s, sy - 16 * d.s); }
+    ctx.stroke();
+  }
+  if (w.snow || w.ash) {
+    const ash = !!w.ash;
+    for (let i = 0; i < 110; i++) { const d = WXSEED[i], v = ash ? -14 * d.s : 34 * d.s;
+      const sy = ((d.v * (VH + 20) + time * v - cam.y * 0.8) % (VH + 20) + VH + 20) % (VH + 20) - 10, sx = ((d.u * (VW + 40) + Math.sin(time * 0.7 + d.p) * 18 + time * (ash ? 6 : -10) * d.s - cam.x * 0.8) % (VW + 40) + VW + 40) % (VW + 40) - 20;
+      if (!sky(sx, sy)) continue;
+      if (ash && i % 17 === 0) { ctx.fillStyle = `rgba(255,140,60,${0.35 + 0.3 * Math.sin(time * 4 + d.p)})`; ctx.fillRect(sx, sy, 1.6, 1.6); }
+      else { ctx.fillStyle = ash ? 'rgba(150,140,135,.35)' : 'rgba(230,240,255,.55)'; ctx.fillRect(sx, sy, d.s * 1.6, d.s * 1.6); }
+    }
+  }
+  if (wx.g.k > 0.02) {                            // wind lines: thin in warning, many in the gust
+    const k = wx.g.k, dir = wx.g.dir; ctx.strokeStyle = `rgba(210,225,240,${0.12 + 0.2 * k})`; ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 0; i < Math.round(60 * k); i++) { const d = WXSEED[i], len = 30 + 50 * d.s * k, sp = 900 * d.s;
+      const sx = ((d.u * (VW + 200) + dir * time * sp) % (VW + 200) + VW + 200) % (VW + 200) - 100, sy = d.v * VH + Math.sin(time * 2 + d.p) * 6;
+      if (!sky(sx, sy)) continue; ctx.moveTo(sx, sy); ctx.lineTo(sx - dir * len, sy); }
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 function drawSkyLights() {
   const hy = skyHorizon(), sky = (sx, sy) => { const tx = Math.floor((sx + cam.x) / TILE), ty = Math.floor((sy + cam.y) / TILE); return tx >= 0 && tx < W && ty < skyTop[tx]; };
@@ -4754,6 +4813,7 @@ function render() {
   ctx.setTransform(rs, 0, 0, rs, 0, 0);
   }
   if (SKY) drawSkyLights();
+  drawWeather();
 
   // Additive glow pass
   ctx.save(); ctx.translate(ox, oy);
@@ -5458,7 +5518,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyG' && !e.repeat && state === 'pause') { e.preventDefault(); setLowMem(!lowMem); }   // low-memory mode on/off
 });
 for (const id of ZONE_ORDER) ZONES[id] = ISLES[id](); ZONES.tower = buildTower(); ZONES.gallery = buildGallery(); titleSave = readSave();
-window.__lumen = { saveGame, readSave, continueGame, get bossesDown() { return bossesDown; }, get checkpoint() { return checkpoint; }, findSnags, snags: () => SNAG_DEF, hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: [...ZONE_ORDER, 'tower', 'gallery'] }), get zone() { return zoneId; }, get boss() { return boss; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
+window.__lumen = { wx, rainDim, underSky, get SKY() { return SKY; }, get skyTop() { return skyTop; }, saveGame, readSave, continueGame, get bossesDown() { return bossesDown; }, get checkpoint() { return checkpoint; }, findSnags, snags: () => SNAG_DEF, hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: [...ZONE_ORDER, 'tower', 'gallery'] }), get zone() { return zoneId; }, get boss() { return boss; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
 })();
 </script>
 </body>
