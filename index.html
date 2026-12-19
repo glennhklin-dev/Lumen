@@ -259,7 +259,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.55.0';
+const VERSION = '0.56.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -347,7 +347,8 @@ makeStick('aimZone', 'aimStick', () => ({ x: innerWidth - 80, y: innerHeight - 7
 canvas.addEventListener('pointerdown', ev => {
   if (state === 'title') {
     const r = canvas.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * VW, gy = (ev.clientY - r.top) / r.height * VH, B = FINALE_BTN;
-    if (gx > B.x && gx < B.x + B.w && gy > B.y - 6 && gy < B.y + B.h + 6) finaleTest = (finaleTest + 1) % 3; else pressed.start = true;
+    if (gx > B.x && gx < B.x + B.w && gy > B.y - 6 && gy < B.y + B.h + 6) finaleTest = (finaleTest + 1) % 3;
+    else { if (titleSave && !finaleTest && Math.abs(gx - VW / 2) < 200) { if (Math.abs(gy - 366) < 18) titleSel = 0; else if (Math.abs(gy - 402) < 18) titleSel = 1; } pressed.start = true; }
   }
   else if (state === 'reveal' || state === 'ending') pressed.start = true;
   else if (state === 'pause' && chartView) {             // tap the chart: move the cursor there; tap the same spot again to act
@@ -1340,7 +1341,8 @@ function newGame() {
   }
 }
 let finaleTest = /[?&]tide\b/.test(location.search) ? 2 : /[?&]finale\b/.test(location.search) ? 1 : 0;   // 0 off, 1 the Dark Lens, 2 the Night Tide        // also toggled on the title screen (tap the button, or F)
-const FINALE_BTN = { x: 960 / 2 - 130, y: 420, w: 260, h: 30 };
+const FINALE_BTN = { x: 960 / 2 - 130, y: 440, w: 260, h: 30 };
+let titleSave = null, titleSel = 0;                 // the save on this browser (read when the title shows) and the chosen line: 0 Continue, 1 New game
 
 /* =====================================================================
    Zones: the archipelago is several maps, each its own size (the island, and for now the old caves).
@@ -1364,9 +1366,9 @@ function initZone() {                     // fresh state for the zone just loade
   mirrors = MIRROR_DEF.map(m => ({ ...m, ang: m.d === '/' ? -Math.PI / 4 : Math.PI / 4 }));
   crystal = { charge: 0 }; door = { open: false, t: 0, opening: false };
 }
-function goZone(id, tx, tgy) {
+function goZone(id, tx, tgy, stash = true) {
   if (boss || !ZONES[id] && id !== 'caves') return;
-  ZST[zoneId] = { grid, DOOR, hidden, seen, tanks, seals, upgs, beacons, lamps, embers, mirrors, crystal, door };
+  if (stash) ZST[zoneId] = zoneSnap();
   zoneId = id; loadMap(zoneMap(id));
   const s = ZST[id];
   if (s) { ({ grid, DOOR, hidden, seen, tanks, seals, upgs, beacons, lamps, embers, mirrors, crystal, door } = s); resetEnemies(); }
@@ -1376,7 +1378,56 @@ function goZone(id, tx, tgy) {
   checkpoint = { x: P.x, y: P.y };
   particles = []; globs = []; toasts = []; waypin = null; wayPath = null; travel = null; travelFx = null; logOpen = null; sail = null;
   areaName = ''; areaCard = null; bgCol = null; chartCv = null; chartDirty = true;
-  flushChunks(); snapCam(); fade = 1;
+  flushChunks(); snapCam(); fade = 1; wantSave = true;
+}
+const zoneSnap = () => ({ grid, DOOR, hidden, seen, tanks, seals, upgs, beacons, lamps, embers, mirrors, crystal, door });
+/* =====================================================================
+   Saving: one slot in this browser. Autosaves at beacons, lamps, pickups, fallen guardians, a change of island,
+   and when the page is hidden. You come back at your last resting place (the checkpoint), never mid-fight.
+   Per island it keeps what changed from the built map (broken seals), what you have charted, lit beacons and lamps,
+   freed pickups. Never during a finale test or on the old caves.
+   ===================================================================== */
+const SAVE_KEY = 'lumen.save.v1';
+let wantSave = false;
+const normTile = c => '#.~=GDSIRBFK'.includes(c) ? c : c === 'w' ? '.' : '#';
+function rle(a) { const o = []; let v = a[0] ? 1 : 0, n = 0; o.push(v); for (let i = 0; i < a.length; i++) { const b = a[i] ? 1 : 0; if (b === v) n++; else { o.push(n); v = b; n = 1; } } o.push(n); return o; }
+function unrle(o, len) { const a = new Uint8Array(len); let v = o[0], i = 0; for (let k = 1; k < o.length; k++) { if (v) a.fill(1, i, Math.min(len, i + o[k])); i += o[k]; v ^= 1; } return a; }
+function packZone(id, z) {
+  const m = ZONES[id], g = [];
+  for (let y = 0; y < m.h; y++) { const row = m.rows[y] || ''; for (let x = 0; x < m.w; x++) { const c = z.grid[y][x], o = normTile(row[x] || '#'); if (c !== o && c !== 'X' && c !== 'w') g.push(y * m.w + x, c); } }
+  return { g, s: rle(z.seen), b: z.beacons.map((b, i) => b.lit ? i : -1).filter(i => i >= 0), l: z.lamps.map((l, i) => l.lit ? [i, l.charges, l.lights] : null).filter(Boolean),
+    f: z.upgs.map((u, i) => u.free && (u.sealed || u.boss) ? i : -1).filter(i => i >= 0) };
+}
+function unpackZone(id, d) {                     // with the zone freshly loaded and initialised
+  for (let k = 0; k < d.g.length; k += 2) { const i = d.g[k], x = i % W, y = (i - x) / W; if (grid[y]) grid[y][x] = d.g[k + 1]; }
+  buildGlass(); seen = unrle(d.s, W * H);
+  for (const i of d.b) if (beacons[i]) beacons[i].lit = true;
+  for (const [i, c, n] of d.l) if (lamps[i]) Object.assign(lamps[i], { lit: true, charges: c, lights: n, glow: 1 });
+  for (const i of d.f) if (upgs[i]) upgs[i].free = true;
+}
+const canSave = () => !finaleTest && !customActive && zoneId !== 'caves' && P && (state === 'play' || state === 'pause');
+function saveGame() {
+  wantSave = false; if (!canSave()) return;
+  const zones = {}; for (const id of Object.keys(ZST)) if (ZONES[id]) zones[id] = packZone(id, ZST[id]);
+  zones[zoneId] = packZone(zoneId, zoneSnap());
+  const u = { ...upgrades, got: [...upgrades.got] };
+  const sv = { v: 1, ver: VERSION, zone: zoneId, pos: { x: Math.round(checkpoint.x), y: Math.round(checkpoint.y) }, upg: u, down: [...bossesDown], lit: lighthouseLit,
+    cap: P.cap, embers: P.embers, stats, visited: [...visited], zones, at: Date.now() };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(sv)); } catch (e) {}
+}
+function readSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return s && s.v === 1 && ZONES[s.zone] ? s : null; } catch (e) { return null; } }
+function continueGame() {
+  const sv = readSave(); if (!sv) { newGame(); return; }
+  const ft = finaleTest; finaleTest = 0; newGame(); finaleTest = ft;
+  upgrades = { ...freshUpgrades(), ...sv.upg, got: new Set(sv.upg.got) }; syncAbilityUI();
+  bossesDown = new Set(sv.down); lighthouseLit = !!sv.lit; visited = new Set(sv.visited || []); stats = { ...stats, ...(sv.stats || {}) };
+  ZST = {};
+  for (const id of Object.keys(sv.zones)) { if (!ZONES[id]) continue; zoneId = id; loadMap(zoneMap(id)); initZone(); unpackZone(id, sv.zones[id]); ZST[id] = zoneSnap(); }
+  zoneId = 'isle';
+  goZone(sv.zone, 0, 0, false);
+  P.x = sv.pos.x; P.y = sv.pos.y; P.lastSafe = { x: P.x, y: P.y }; checkpoint = { x: P.x, y: P.y };
+  P.maxFuel = maxOil(); P.cap = clamp(sv.cap ?? P.maxFuel, 1, P.maxFuel); P.fuel = P.cap; P.embers = sv.embers || 0;
+  snapCam(); toasts = []; wantSave = false;
 }
 const passageNear = () => { const pcx = P.x + P.w / 2, pcy = P.y + P.h / 2; return PASS_DEF.find(q => (!q.after || bossesDown.has(q.after)) && Math.abs((q.x + 0.5) * TILE - pcx) < 34 && Math.abs((q.gy - 0.5) * TILE - pcy) < 44); };
 function usePassage(q) {
@@ -2589,7 +2640,7 @@ function endBoss(win) {
   for (const [x, y] of boss.gateTiles) if (grid[y][x] === 'X') grid[y][x] = '.';
   for (const e of [...boss.parts, ...boss.minions]) e.dead = true;
   if (win) {
-    const d = boss.def; bossesDown.add(d.id); freeze = Math.max(freeze, 0.35); addShake(14);
+    const d = boss.def; bossesDown.add(d.id); wantSave = true; freeze = Math.max(freeze, 0.35); addShake(14);
     for (const e of boss.parts) burst(e.x + e.w / 2, e.y + e.h / 2, 60, { color: BOSS_INFO[d.kind].hue, add: true, smin: 80, smax: 420, lmin: 0.5, lmax: 1.4 });
     for (const u of upgs) if (u.boss === d.id) { u.free = true; burst(u.px, u.py, 40, { color: '#fff2d0', add: true, smin: 60, smax: 260, lmin: 0.4, lmax: 1 }); }
     for (let i = 0; i < 6; i++) embers.push({ x: (d.x + rnd(-3, 3)) * TILE, y: d.y * TILE, w: 6, h: 6, vx: rnd(-120, 120), vy: -rnd(100, 240), t: 0, life: 15 });
@@ -3278,7 +3329,14 @@ function traceBeam() {
 function tick(dt) {
   if (take('tune')) toggleTune();
   if (state === 'edit') { clearPressed(); return; }
-  if (state === 'title') { if (take('line')) finaleTest = (finaleTest + 1) % 3; if (take('start') || take('jump') || take('flash')) { newGame(); state = 'play'; fade = 1; clearPressed(); } return; }
+  if (state === 'title') {
+    if (take('line')) finaleTest = (finaleTest + 1) % 3;
+    const has = !finaleTest && titleSave;
+    if (has && (take('up') || take('down'))) titleSel ^= 1;
+    if (take('start') || take('jump') || take('flash')) { if (has && titleSel === 0) continueGame(); else newGame(); state = 'play'; fade = 1; clearPressed(); }
+    return;
+  }
+  if (wantSave && state === 'play' && !boss && !sail && !travelFx) saveGame();
   if (state === 'ending') { endT += dt; time += dt; if (endT > 16 && (take('start') || take('jump') || take('flash') || take('interact'))) finishEnding(); else if (endT <= 16) clearPressed(); return; }
   if (state === 'pause') { if (take('pause') || take('start')) { state = 'play'; chartCur = null; clearPressed(); return; } tickPauseChart(dt); time += dt; return; }
   if (state === 'reveal') {
@@ -3390,7 +3448,7 @@ function tick(dt) {
         if (beacons.filter(o => o.lit).length === 2) toast('Lit beacons are linked by light. Press E at one to travel.', 3.2);
       } else if (P.cap < P.maxFuel) toast('You rest by the flame.', 1.6);
       checkpoint = { x: bx - P.w / 2, y: b.gy * TILE - P.h };
-      P.cap = P.fuel = P.maxFuel;
+      P.cap = P.fuel = P.maxFuel; wantSave = true;
     }
     b.near = near;
   }
@@ -3405,7 +3463,7 @@ function tick(dt) {
     }
     if (Math.abs(u.px - pcx) < 22 && Math.abs(u.py - pcy) < 30) {
       const k = UPG_KINDS[u.kind] ? u.kind : 'fuel', mask = k === 'mask', from = upgStatNow(k), amt = +u.amt || 0;
-      upgrades.got.add(u.i); P.beamOn = false; addShake(8);
+      upgrades.got.add(u.i); P.beamOn = false; addShake(8); wantSave = true;
       if (mask) { upgrades.masks += amt; P.maxFuel = maxOil(); P.cap = P.fuel = P.maxFuel; }
       else if (k === 'fuel') { upgrades.fuel += amt; P.maxFuel = maxOil(); P.cap = P.fuel = P.maxFuel; }
       else if (k === 'power' || k === 'range' || k === 'wide') upgrades[k] += amt;
@@ -3453,7 +3511,7 @@ function tickLamps(dt) {
         if (lampLocked(l) && !l.warned) { l.warned = true; toast('This wick needs more oil than your lantern can hold.', 2.8); }
         if (Math.random() < dt * 25) burst(fx, lampFY(l), 1, { color: '#ffcf7a', ang: -Math.PI / 2, spread: 0.6, smin: 20, smax: 80, lmin: 0.2, lmax: 0.4, add: true });
         if (l.kindle >= lampNeed(l)) {
-          l.lit = true; l.lights++; l.kindle = 0; l.charges = T.lampCharges; l.healT = 0; l.warned = false; addShake(3);
+          l.lit = true; l.lights++; wantSave = true; l.kindle = 0; l.charges = T.lampCharges; l.healT = 0; l.warned = false; addShake(3);
           burst(fx, lampFY(l), 24, { color: '#f6d27a', add: true, smin: 40, smax: 200, lmin: 0.3, lmax: 0.7 });
           if (!seenLamp) { seenLamp = true; toast('The wick-lamp catches. Stand in its warmth to mend.', 3); }
         }
@@ -5262,7 +5320,12 @@ function drawTitle() {
   ctx.fillStyle = '#f2c46d'; ctx.font = `bold 84px ${FONT}`; ctx.fillText('LUMEN', VW / 2, 230);   // just the name, the light and one prompt
   ctx.fillStyle = '#9fb6c0'; ctx.font = `italic 20px ${FONT}`; ctx.fillText('The Sunken Coast', VW / 2, 264);
   const a = 0.55 + 0.45 * Math.sin(time * 3);
-  ctx.fillStyle = `rgba(242,196,109,${a})`; ctx.font = `18px ${FONT}`; ctx.fillText('Press Enter, Jump, or tap to begin', VW / 2, 380);
+  if (titleSave && !finaleTest) {                 // Continue / New game
+    const s = titleSave, n = ISLE_BOSSES.filter(id => s.down.includes(id)).length, where = (ZONES[s.zone] || {}).name || '';
+    const line = (txt, y, on) => { ctx.fillStyle = on ? `rgba(242,196,109,${0.7 + 0.3 * a})` : 'rgba(159,182,192,.55)'; ctx.font = `${on ? 20 : 18}px ${FONT}`; ctx.fillText((on ? '›  ' : '') + txt + (on ? '  ‹' : ''), VW / 2, y); };
+    line(`Continue  ·  ${where}  ·  ${s.lit ? 'the lighthouse burns' : n + ' of 5 lamps'}`, 372, titleSel === 0);
+    line('New game' + (titleSel === 1 ? '  (replaces your save)' : ''), 408, titleSel === 1);
+  } else { ctx.fillStyle = `rgba(242,196,109,${a})`; ctx.font = `18px ${FONT}`; ctx.fillText('Press Enter, Jump, or tap to begin', VW / 2, 380); }
   { const B = FINALE_BTN; ctx.strokeStyle = finaleTest ? 'rgba(242,196,109,.8)' : 'rgba(159,182,192,.35)'; ctx.lineWidth = 1; ctx.strokeRect(B.x, B.y, B.w, B.h);   // playtest switch for the lighthouse finale
     ctx.fillStyle = finaleTest ? '#f2c46d' : 'rgba(159,182,192,.6)'; ctx.font = `14px ${FONT}`; ctx.fillText(`Finale test: ${['off', 'Dark Lens', 'Night Tide'][finaleTest]}  (tap or F)`, VW / 2, B.y + 20); }
   ctx.fillStyle = 'rgba(159,182,192,.45)'; ctx.font = `13px ${FONT}`; ctx.fillText(customActive ? 'Playing your custom map  ·  M to edit' : 'Controls are on the pause screen', VW / 2, 514);
@@ -5601,7 +5664,8 @@ function resize() {
   dark.width = beamCv.width = Math.ceil(canvas.width / 2); dark.height = beamCv.height = Math.ceil(canvas.height / 2);
 }
 addEventListener('resize', resize); resize();
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') state = 'pause'; });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !boss) saveGame(); if (document.hidden && state === 'play') state = 'pause'; });
+addEventListener('pagehide', () => { if (!boss) saveGame(); });
 
 let last = performance.now(), acc = 0, touchIdle = null;
 function frame(now) {
@@ -5981,11 +6045,11 @@ function drawEditor() {
   ctx.fillStyle = '#d9e6ea'; ctx.font = '12px system-ui'; ctx.textAlign = 'right';
   ctx.fillText(`${toolName}   ·   tile ${ed.hover ? ed.hover.x + ', ' + ed.hover.y : '-'}   ·   zoom ${Math.round(z * 100)}%   ·   M play   F play here`, VW - 12, VH - 9);
 }
-OFFICIAL = officialMap(); for (const id of ZONE_ORDER) ZONES[id] = ISLES[id](); ZONES.tower = buildTower(); ZONES.gallery = buildGallery();
+OFFICIAL = officialMap(); for (const id of ZONE_ORDER) ZONES[id] = ISLES[id](); ZONES.tower = buildTower(); ZONES.gallery = buildGallery(); titleSave = readSave();
 try { const raw = localStorage.getItem(MAP_KEY);                 // an editor map from an older official map: set it aside
   if (raw && !customMap()) { localStorage.setItem(MAP_OLD_KEY, raw); localStorage.removeItem(MAP_KEY); }
 } catch (e) {}
-window.__lumen = { findSnags, snags: () => SNAG_DEF, hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: [...ZONE_ORDER, 'tower', 'gallery'] }), get zone() { return zoneId; }, get boss() { return boss; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
+window.__lumen = { saveGame, readSave, continueGame, get bossesDown() { return bossesDown; }, get checkpoint() { return checkpoint; }, findSnags, snags: () => SNAG_DEF, hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: [...ZONE_ORDER, 'tower', 'gallery'] }), get zone() { return zoneId; }, get boss() { return boss; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
 })();
 </script>
 </body>
