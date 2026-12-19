@@ -2,13 +2,15 @@
 // Island progression check: for every island (zone), which abilities each pickup, beacon, lamp, log stone and boss
 // arena needs, starting from the island's dock. Prints the minimal ability sets ("none" = reachable at once).
 // Model: walk, jump 3 up / 4 across (Flashstep: 8 and 8), swim along water surfaces and kick 2 up out of them,
-// fall onto anything; red/blue seals need Prism, fire curtains Ember Shell, hooks Lightline. Murk water (K) kills.
+// fall onto anything; red/blue seals need Prism, fire curtains Ember Shell, hooks and snags (findSnags) Lightline. Murk water (K) kills.
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(e.message));
   await p.goto('file://' + require('path').resolve(__dirname, '../index.html')); await p.waitForTimeout(800);
-  const D = await p.evaluate(() => { const { ZONES, order } = window.__lumen.zones(); return { order, zones: JSON.parse(JSON.stringify(ZONES)), range: window.__lumen.T.lineRange }; });
+  const D = await p.evaluate(() => { const L = window.__lumen, { ZONES, order } = L.zones(), zones = JSON.parse(JSON.stringify(ZONES));
+    for (const id of order) { const Z = zones[id]; Z.snags = L.findSnags((x, y) => Z.rows[y][x] || '#', Z.w, Z.h, Z.hooks || [], Z.bosses || [], Z.noSnag); }
+    return { order, zones, range: L.T.lineRange }; });
   await b.close();
   const ABS = ['dash', 'prism', 'ember', 'line'];
   const sets = []; for (let m = 0; m < 16; m++) sets.push(ABS.filter((_, i) => m & (1 << i)));
@@ -32,7 +34,7 @@ const { chromium } = require('playwright');
           for (const dx of [-1, 1]) for (let d = 1; d <= G; d++) { if (!open(x + dx * d, ty)) break; const tx = x + dx * d; if (stand(tx, ty)) add(ty * W + tx); add(land(tx, ty)); }
           if (up > 0 && stand(x, ty)) add(ty * W + x);
         }
-        if (ab.line) for (const h of Z.hooks || []) {
+        if (ab.line) for (const h of [...(Z.hooks || []), ...Z.snags]) {
           const hy = h.y + 1; if (Math.hypot(h.x - x, hy - y) * 32 > D.range || !open(h.x, hy)) continue;
           let clear = true; const n = Math.ceil(Math.hypot(h.x - x, hy - y) * 4);
           for (let i = 1; i < n && clear; i++) { const sx = Math.round(x + (h.x - x) * i / n), sy = Math.round(y + (hy - y) * i / n); if (solid(sx, sy)) clear = false; }
@@ -50,7 +52,7 @@ const { chromium } = require('playwright');
       ...Z.lore.map(o => ({ n: 'log: ' + o.title, x: o.x, y: o.gy - 1 })),
       ...Z.bosses.map(o => ({ n: 'arena: ' + o.id, x: o.entry ? o.entry[0] : o.gates[0][0], y: o.entry ? o.entry[1] : o.gates[0][3], boss: true })),
     ];
-    console.log(`\n== ${Z.name} (${id}) ==`);
+    console.log(`\n== ${Z.name} (${id}) == ${Z.snags.length} snags`);
     for (const it of items) {
       const ok = R.filter(({ r }) => r.has(it.y * W + it.x)).map(({ s }) => s);
       const minimal = ok.filter(s => !ok.some(o => o !== s && o.length < s.length && o.every(a => s.includes(a))));
