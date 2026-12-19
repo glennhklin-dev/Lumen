@@ -221,7 +221,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.58.0';
+const VERSION = '0.59.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -313,7 +313,18 @@ canvas.addEventListener('pointerdown', ev => {
     else { if (titleSave && !finaleTest && Math.abs(gx - VW / 2) < 200) { if (Math.abs(gy - 366) < 18) titleSel = 0; else if (Math.abs(gy - 402) < 18) titleSel = 1; } pressed.start = true; }
   }
   else if (state === 'reveal' || state === 'ending') pressed.start = true;
-  else if (state === 'pause' && chartView) {             // tap the chart: move the cursor there; tap the same spot again to act
+  else if (state === 'pause' && (() => { const r = canvas.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * VW, gy = (ev.clientY - r.top) / r.height * VH;
+      const ux = (gx - VW / 2) / uiScale + VW / 2, uy = (gy - VH / 2) / uiScale + VH / 2; return ux > 20 && ux < 190 && uy > 46 && uy < 84; })()) chartMode = chartMode === 'chart' ? 'isles' : 'chart';   // tap the title: chart / isles
+  else if (state === 'play' && sail) {                   // tap an island to choose it; tap it again to row
+    const r = canvas.getBoundingClientRect(), ts = Math.min(uiScale, 1), gx = (ev.clientX - r.left) / r.width * VW, gy = (ev.clientY - r.top) / r.height * VH;
+    const ux = (gx - VW / 2) / ts + VW / 2, uy = (gy - VH / 2) / ts + VH / 2;
+    let best = -1, bd = 70; sail.list.forEach((id, i) => { const [ix, iy] = ISLE_POS[id], d = Math.hypot(30 + ix - ux, 86 + iy - uy); if (d < bd) { bd = d; best = i; } });
+    if (best < 0) { const i = Math.floor((uy - 84 + 22) / 52); if (ux > 598 && i >= 0 && i < sail.list.length) best = i; }
+    if (best < 0) { if (ux < 16 || ux > 944 || uy < 40 || uy > 500) pressed.flash = true; }
+    else if (best === sail.sel) pressed.interact = true; else sail.sel = best;
+  }
+  else if (state === 'crossing') pressed.start = true;
+  else if (state === 'pause' && chartView && chartMode === 'chart') {             // tap the chart: move the cursor there; tap the same spot again to act
     const r = canvas.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * VW, gy = (ev.clientY - r.top) / r.height * VH;
     const ux = (gx - VW / 2) / uiScale + VW / 2, uy = (gy - VH / 2) / uiScale + VH / 2, v = chartView;
     if (ux < v.x || ux > v.x + v.w || uy < v.y || uy > v.y + v.h) { pressed.start = true; return; }
@@ -3068,6 +3079,8 @@ function chartAct() {
   waypin = { x: c.x, y: c.y }; wayRoute(); toast('Waylight set.', 1.6);
 }
 function tickPauseChart(dt) {
+  if (take('hue')) chartMode = chartMode === 'chart' ? 'isles' : 'chart';
+  if (chartMode === 'isles') { clearPressed(); return; }
   if (!chartCur) chartCur = { x: Math.floor((P.x + P.w / 2) / TILE), y: Math.floor((P.y + P.h / 2) / TILE), fx: 0, fy: 0 };
   const sp = 28 * dt, c = chartCur;
   c.fx += ((isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0)) * sp; c.fy += ((isHeld('down') ? 1 : 0) - (isHeld('up') ? 1 : 0)) * sp;
@@ -3109,6 +3122,13 @@ function tick(dt) {
     return;
   }
   if (wantSave && state === 'play' && !boss && !sail && !travelFx) saveGame();
+  if (state === 'crossing') {                            // rowing between islands: a short scene, skippable
+    cross.t += dt; time += dt;
+    const skip = cross.t > 0.6 && (take('start') || take('jump') || take('interact') || take('flash'));
+    if (cross.t >= cross.dur || skip) { const id = cross.to, d = ZONES[id].dock; state = 'play'; cross = null; clearPressed(); goZone(id, d.x, d.gy); }
+    else if (cross.t <= 0.6) clearPressed();
+    return;
+  }
   if (state === 'ending') { endT += dt; time += dt; if (endT > 16 && (take('start') || take('jump') || take('flash') || take('interact'))) finishEnding(); else if (endT <= 16) clearPressed(); return; }
   if (state === 'pause') { if (take('pause') || take('start')) { state = 'play'; chartCur = null; clearPressed(); return; } tickPauseChart(dt); time += dt; return; }
   if (state === 'reveal') {
@@ -3125,7 +3145,7 @@ function tick(dt) {
     if ((take('up') | take('left')) || (U && !sail.hu)) sail.sel = (sail.sel + sail.list.length - 1) % sail.list.length;
     if ((take('down') | take('right')) || (D && !sail.hd)) sail.sel = (sail.sel + 1) % sail.list.length;
     sail.hu = U; sail.hd = D;
-    if (take('jump') || take('interact') || take('start')) { const id = sail.list[sail.sel], d = ZONES[id].dock; sail = null; clearPressed(); goZone(id, d.x, d.gy); toast(`You row across to ${ZONES[id].name}.`, 2.4); }
+    if (take('jump') || take('interact') || take('start')) { const id = sail.list[sail.sel]; sail = null; clearPressed(); cross = { from: zoneId, to: id, t: 0, dur: 3.6 }; state = 'crossing'; P.beamOn = false; }
     else if (take('flash') || take('pause')) { sail = null; clearPressed(); }
     time += dt; return;
   }
@@ -4741,6 +4761,7 @@ function render() {
   ctx.setTransform(rs, 0, 0, rs, 0, 0);
   if (state === 'title') { drawTitle(); return; }
   if (state === 'ending') { drawEnding(); return; }
+  if (state === 'crossing') { drawCrossing(); return; }
 
   const sx = (Math.random() * 2 - 1) * shake, sy = (Math.random() * 2 - 1) * shake;
   const ox = -Math.round(cam.x) + sx, oy = -Math.round(cam.y) + sy;
@@ -5164,20 +5185,110 @@ function drawVersion() { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(159,182,
     ctx.textAlign = 'left';
     resetLog.slice(-2).reverse().forEach((r, i) => ctx.fillText(`reset v${r.v} at ${r.x},${r.y} ${r.a}${r.f && r.f !== r.a ? ' from ' + r.f : ''} (${r.w})`, 14, VH - 14 - i * 15)); } }
 const ZONE_NOTE = { isle: 'The dark lighthouse, the ruins, the Fog Wood', gale: 'Sea stacks and the wind that never stops', rime: 'An ice shelf and a fallen hall', ember: 'A crater that still breathes', reef: 'Old wrecks, and something in the dark water' };
-function drawSail() {
+function drawSail() {                           // the row-to menu: the isles on the left, the list on the right
   ctx.fillStyle = 'rgba(1,3,8,.55)'; ctx.fillRect(0, 0, VW, VH);
   const ts = Math.min(uiScale, 1); ctx.save(); ctx.translate(VW / 2, VH / 2); ctx.scale(ts, ts); ctx.translate(-VW / 2, -VH / 2);
-  panel(230, 110, 500, 84 + sail.list.length * 52);
-  ctx.textAlign = 'left'; ctx.fillStyle = '#f2c46d'; ctx.font = `bold 22px ${FONT}`; ctx.fillText('Where to row?', 252, 144);
+  panel(16, 40, 568, 460);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#f2c46d'; ctx.font = `bold 22px ${FONT}`; ctx.fillText('Where to row?', 34, 72);
+  drawIsles(30, 86, 540, 400, sail.list[sail.sel]);
+  panel(598, 40, 346, 460);
   sail.list.forEach((id, i) => {
-    const on = i === sail.sel, y = 184 + i * 52;
-    if (on) { ctx.fillStyle = 'rgba(242,196,109,.18)'; ctx.fillRect(244, y - 22, 472, 46); }
-    ctx.fillStyle = on ? '#f2c46d' : '#e9dcb8'; ctx.font = `18px ${FONT}`; ctx.fillText((on ? '›  ' : '    ') + ZONES[id].name + (ZST[id] ? '' : '  (uncharted)'), 256, y);
-    ctx.fillStyle = 'rgba(233,220,184,.65)'; ctx.font = `italic 13px ${FONT}`; ctx.fillText(ZONE_NOTE[id] || '', 284, y + 18);
+    const on = i === sail.sel, y = 84 + i * 52, st = zoneStatus(id);
+    if (on) { ctx.fillStyle = 'rgba(242,196,109,.18)'; ctx.fillRect(610, y - 22, 322, 46); }
+    ctx.textAlign = 'left'; ctx.fillStyle = on ? '#f2c46d' : '#e9dcb8'; ctx.font = `18px ${FONT}`; ctx.fillText((on ? '›  ' : '    ') + ZONES[id].name, 616, y);
+    ctx.fillStyle = 'rgba(233,220,184,.65)'; ctx.font = `italic 13px ${FONT}`; ctx.fillText(st.seen ? ZONE_NOTE[id] || '' : 'uncharted', 644, y + 18);
   });
   ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(233,220,184,.6)'; ctx.font = `italic 13px ${FONT}`;
-  ctx.fillText('↑ ↓ choose · Jump / E row · Esc stay', VW / 2, 110 + 84 + sail.list.length * 52 - 16);
+  ctx.fillText(touchEl.classList.contains('on') ? 'Tap an isle · tap again to row · tap outside to stay' : '↑ ↓ choose · Jump / E row · Esc stay', 771, 482);
   ctx.restore();
+}
+/* The isles at a glance (v0.59): each island's real skyline in silhouette, placed as on the plan (Rime north, Gale west,
+   Ember east, Reef south), with what you have done there. Used by the pause screen (Q / tap the title) and the row-to menu. */
+const ISLE_POS = { isle: [270, 204], rime: [270, 80], gale: [104, 222], ember: [438, 214], reef: [270, 330] };
+const skyCache = {};
+function zoneSkyline(id) {                       // per column: the top of the land above the sea (ISLE_SEA if none)
+  if (skyCache[id]) return skyCache[id];
+  const m = ZONES[id], top = new Int16Array(m.w);
+  for (let x = 0; x < m.w; x++) { let y = 0; while (y < ISLE_SEA && (m.rows[y][x] === '.' || m.rows[y][x] === undefined)) y++; top[x] = y; }
+  return skyCache[id] = top;
+}
+function drawIsleShape(c, id, cx, base, sx, sy, fill, rim) {
+  const top = zoneSkyline(id), w = top.length;
+  c.beginPath(); c.moveTo(cx - w / 2 * sx, base);
+  for (let x = 0; x < w; x += 2) c.lineTo(cx + (x - w / 2) * sx, base - (ISLE_SEA - top[x]) * sy);
+  c.lineTo(cx + w / 2 * sx, base); c.closePath(); c.fillStyle = fill; c.fill();
+  if (rim) { c.strokeStyle = rim; c.lineWidth = 1; c.stroke(); }
+}
+function zoneStatus(id) {
+  const m = ZONES[id], st = zoneId === id ? { beacons } : ZST[id], d = (m.bosses || [])[0];
+  const ups = m.upgrades || [], got = ups.filter((u, i) => upgrades.got.has(id + ':' + i)).length;
+  return { seen: !!st, boss: d && (BOSS_INFO[d.kind] || {}).name, down: d && bossesDown.has(d.id), bLit: st ? st.beacons.filter(b => b.lit).length : 0, bTot: (m.beacons || []).length, got, tot: ups.length };
+}
+function drawIsles(x, y, w, h, sel) {
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#0a1a2c'); g.addColorStop(1, '#050d18'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(120,170,210,.08)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 18; i++) { const yy = y + 14 + i * 22; ctx.beginPath(); for (let k = 0; k <= w; k += 12) { const py = yy + Math.sin(k * 0.05 + i + time * 0.6) * 2; k ? ctx.lineTo(x + k, py) : ctx.moveTo(x + k, py); } ctx.stroke(); }
+  const P0 = ISLE_POS[zoneId] || ISLE_POS.isle;
+  if (sel && ISLE_POS[sel] && sel !== zoneId) {   // the route you would row
+    const [ax, ay] = P0, [bx, by] = ISLE_POS[sel]; ctx.setLineDash([5, 6]); ctx.lineDashOffset = -time * 20;
+    ctx.strokeStyle = 'rgba(255,214,140,.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + ax, y + ay + 6); ctx.quadraticCurveTo(x + (ax + bx) / 2 + (by - ay) * 0.15, y + (ay + by) / 2, x + bx, y + by + 6); ctx.stroke(); ctx.setLineDash([]);
+  }
+  for (const id of ZONE_ORDER) {
+    const [cx, cy] = ISLE_POS[id], st = zoneStatus(id), on = id === sel, here = id === zoneId;
+    const sx = 0.55, sy = 1.5, base = y + cy + 8;
+    if (on) { ctx.fillStyle = 'rgba(242,196,109,.08)'; ctx.beginPath(); ctx.ellipse(x + cx, base - 8, 80, 34, 0, 0, 7); ctx.fill(); }
+    drawIsleShape(ctx, id, x + cx, base, sx, sy, st.seen ? '#1d2c34' : '#121a22', on ? 'rgba(242,196,109,.8)' : st.seen ? 'rgba(201,180,130,.45)' : 'rgba(120,140,160,.25)');
+    if (id === 'isle') {                          // the lighthouse on its peak
+      const lx = x + cx + (158 - zoneSkyline('isle').length / 2) * sx, ly = base - (ISLE_SEA - zoneSkyline('isle')[158]) * sy, n = lighthouseProgress();
+      ctx.fillStyle = '#2a3640'; ctx.fillRect(lx - 3, ly - 18, 6, 18);
+      ctx.fillStyle = lighthouseLit ? '#ffd27a' : n ? `rgba(255,190,100,${0.25 + 0.12 * n})` : '#3a4650'; ctx.fillRect(lx - 3.5, ly - 23, 7, 5);
+      if (lighthouseLit) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(lx, ly - 21, 26, 'rgba(255,200,110,.5)'); ctx.restore(); }
+    }
+    ctx.textAlign = 'center'; ctx.fillStyle = on ? '#f2c46d' : st.seen ? '#e9dcb8' : 'rgba(233,220,184,.5)'; ctx.font = `bold 13px ${FONT}`; ctx.fillText(ZONES[id].name, x + cx, base + 16);
+    ctx.font = `11px ${FONT}`; ctx.fillStyle = 'rgba(233,220,184,.7)';
+    ctx.fillText(st.seen ? (st.down ? '✓ ' + st.boss : 'a guardian waits') : 'uncharted', x + cx, base + 30);
+    if (st.seen) ctx.fillText(`beacons ${st.bLit}/${st.bTot}  ·  finds ${st.got}/${st.tot}`, x + cx, base + 43);
+    if (here) { const b = 0.6 + 0.4 * Math.sin(time * 6); ctx.fillStyle = `rgba(255,240,200,${b})`; ctx.beginPath(); ctx.arc(x + cx - 70, base - 4, 4, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,240,200,.7)'; ctx.font = `italic 11px ${FONT}`; ctx.textAlign = 'right'; ctx.fillText('you', x + cx - 78, base); }
+  }
+  ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(233,220,184,.7)'; ctx.font = `italic 12px ${FONT}`;
+  ctx.fillText(lighthouseLit ? 'The lighthouse burns.' : `Lighthouse: ${lighthouseProgress()} of 5 lamps`, x + 12, y + h - 12);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(201,168,90,.5)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+/* Rowing across (v0.59): the island you leave slides away, the next one rises, the boat rides the swell.
+   About 3.6 s; Jump / tap skips after a moment. */
+let cross = null, chartMode = 'chart';
+function drawCrossing() {
+  const C = cross, k = clamp(C.t / C.dur, 0, 1), e = k * k * (3 - 2 * k), hz = 330, c = ctx;
+  let g = c.createLinearGradient(0, 0, 0, hz); g.addColorStop(0, '#050a18'); g.addColorStop(1, '#13223a'); c.fillStyle = g; c.fillRect(0, 0, VW, hz);
+  for (let i = 0; i < 80; i++) { const sx = (i * 137.5 + 40) % VW, sy = (i * 71.3) % (hz - 40); c.fillStyle = `rgba(225,232,255,${0.2 + 0.4 * ((i * 0.37) % 1)})`; c.fillRect(sx, sy, 1.4, 1.4); }
+  c.fillStyle = '#cfd8ea'; c.beginPath(); c.arc(720, 90, 18, 0, 7); c.fill(); c.fillStyle = '#050a18'; c.beginPath(); c.arc(729, 86, 17, 0, 7); c.fill();
+  if (lighthouseLit) { c.save(); c.globalCompositeOperation = 'lighter'; const a = time * 0.8; c.fillStyle = 'rgba(255,210,130,.05)'; c.beginPath(); c.moveTo(480, hz - 60); c.arc(480, hz - 60, 1200, a - 0.05, a + 0.05); c.fill(); c.restore(); }
+  drawIsleShape(c, C.from, 220 - e * 640, hz + 4, 1.3, 2.6, '#0b141d', 'rgba(140,160,180,.18)');
+  drawIsleShape(c, C.to, VW + 230 - e * 500, hz + 4, 1.3, 2.6, '#0b141d', 'rgba(140,160,180,.25)');
+  g = c.createLinearGradient(0, hz, 0, VH); g.addColorStop(0, '#0d2236'); g.addColorStop(1, '#030912'); c.fillStyle = g; c.fillRect(0, hz, VW, VH - hz);
+  c.strokeStyle = 'rgba(140,190,220,.14)'; c.lineWidth = 1;
+  for (let i = 0; i < 9; i++) { const yy = hz + 8 + i * i * 2.6; c.beginPath(); for (let x = 0; x <= VW; x += 10) { const py = yy + Math.sin(x * 0.02 + time * (1 + i * 0.2) + i) * (1 + i * 0.4); x ? c.lineTo(x, py) : c.moveTo(x, py); } c.stroke(); }
+  const bx = VW / 2, swell = Math.sin(time * 1.6) * 4, by = hz + 34 + swell, tilt = Math.cos(time * 1.6) * 0.05, row = Math.sin(C.t * 3.4);
+  c.save(); c.translate(bx, by); c.rotate(tilt);
+  c.fillStyle = '#1a120c'; c.beginPath(); c.moveTo(-44, -8); c.quadraticCurveTo(-36, 10, 0, 10); c.quadraticCurveTo(36, 10, 48, -10); c.lineTo(-44, -8); c.fill();
+  c.strokeStyle = '#3a2a1c'; c.lineWidth = 2; c.beginPath(); c.moveTo(-42, -8); c.lineTo(46, -9); c.stroke();
+  c.fillStyle = '#0c1016'; c.beginPath(); c.moveTo(-8, -8); c.quadraticCurveTo(-10, -30, 0, -34); c.quadraticCurveTo(10, -30, 8, -8); c.fill();   // the keeper, hooded
+  c.strokeStyle = '#2a2016'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -18); c.lineTo(-30 + row * 14, 12 + row * 3); c.stroke();          // the oar
+  c.strokeStyle = '#4a4036'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(30, -10); c.lineTo(30, -40); c.stroke();
+  c.restore();
+  c.save(); c.globalCompositeOperation = 'lighter';
+  const lx = bx + 30 + Math.sin(tilt) * 40, ly = by - 42; glow(lx, ly, 70, 'rgba(255,190,90,.35)'); glow(lx, ly, 14, 'rgba(255,230,170,.9)');
+  for (let i = 0; i < 7; i++) { const yy = hz + 6 + i * 8, ww = 16 - i * 1.5 + Math.sin(time * 3 + i) * 3; c.fillStyle = `rgba(255,190,90,${0.12 - i * 0.014})`; c.fillRect(lx - ww / 2, yy, ww, 1.5); }
+  for (let i = 0; i < 4; i++) { const wx2 = bx - 50 - i * 26 - (C.t * 40) % 26; c.strokeStyle = `rgba(180,210,230,${0.16 - i * 0.035})`; c.beginPath(); c.moveTo(wx2, by + 9); c.lineTo(wx2 - 16, by + 10); c.stroke(); }
+  c.restore();
+  const wt = WEATHER[C.to] || {};
+  if (wt.rain && k > 0.4) { c.strokeStyle = `rgba(170,195,225,${0.25 * (k - 0.4) / 0.6})`; c.beginPath(); for (let i = 0; i < 120; i++) { const d = WXSEED[i], sy = (d.v * VH + time * 700 * d.s) % VH, sx = (d.u * VW + sy * 0.2) % VW; c.moveTo(sx, sy); c.lineTo(sx - 3, sy - 14); } c.stroke(); }
+  c.textAlign = 'center'; c.fillStyle = `rgba(242,196,109,${clamp(1 - Math.abs(k - 0.5) * 2.2, 0, 1)})`; c.font = `italic 26px ${FONT}`; c.fillText(ZONES[C.to].name, VW / 2, 150);
+  c.fillStyle = 'rgba(233,220,184,.4)'; c.font = `italic 13px ${FONT}`; c.fillText('Jump or tap to land', VW / 2, VH - 24);
+  c.fillStyle = `rgba(0,0,0,${k > 0.85 ? (k - 0.85) / 0.15 : k < 0.08 ? 1 - k / 0.08 : 0})`; c.fillRect(0, 0, VW, VH);
 }
 function drawTravel() {
   ctx.fillStyle = 'rgba(1,3,8,.55)'; ctx.fillRect(0, 0, VW, VH);
@@ -5223,14 +5334,18 @@ function drawPause() {
   ctx.save(); ctx.translate(VW / 2, VH / 2); ctx.scale(uiScale, uiScale); ctx.translate(-VW / 2, -VH / 2);
   const touch = touchEl.classList.contains('on');
   panel(16, 40, 568, 460);
-  ctx.textAlign = 'left'; ctx.fillStyle = '#f2c46d'; ctx.font = `bold 22px ${FONT}`; ctx.fillText("Keeper's Chart", 34, 72);
+  const isles = chartMode === 'isles';
+  ctx.textAlign = 'left'; ctx.fillStyle = '#f2c46d'; ctx.font = `bold 22px ${FONT}`; ctx.fillText(isles ? 'The Isles' : "Keeper's Chart", 34, 72);
   ctx.fillStyle = 'rgba(233,220,184,.6)'; ctx.font = `italic 12px ${FONT}`;
-  ctx.fillText(touch ? 'Tap to move · tap again: waylight / ride to a lit beacon' : '↑↓←→ move · Jump/E: waylight, or ride to a lit beacon · X: clear', 196, 72);
+  if (isles) { ctx.fillText(touch ? 'Tap the title: back to the chart' : 'Q: back to the chart', 196, 72); drawIsles(30, 86, 540, 400, null); chartView = null; }
+  else {
+  ctx.fillText(touch ? 'Tap to move · tap again: waylight · tap the title: the isles' : '↑↓←→ move · Jump/E: waylight or ride · X: clear · Q: the isles', 196, 72);
   const c = chartCur || { x: Math.floor((P.x + P.w / 2) / TILE), y: Math.floor((P.y + P.h / 2) / TILE) };
   drawChart(30, 86, 540, 400, c.x + 0.5, c.y + 0.5, 4, -1);
   { const v = chartView, sx = 30 + (c.x + 0.5 - v.vx) * 4, sy = 86 + (c.y + 0.5 - v.vy) * 4, onB = beacons.some(b => b.lit && Math.abs(b.x - c.x) <= 3 && Math.abs(b.gy - 1 - c.y) <= 3);
     ctx.strokeStyle = onB ? '#ffb347' : '#fff2d0'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx - 9, sy); ctx.lineTo(sx - 3, sy); ctx.moveTo(sx + 3, sy); ctx.lineTo(sx + 9, sy); ctx.moveTo(sx, sy - 9); ctx.lineTo(sx, sy - 3); ctx.moveTo(sx, sy + 3); ctx.lineTo(sx, sy + 9); ctx.stroke();
     if (onB) { ctx.textAlign = 'center'; ctx.fillStyle = '#ffb347'; ctx.font = `italic 13px ${FONT}`; ctx.fillText(boss ? 'held by the bars of light' : `ride the light here · ${T.flareCost} oil`, sx, sy - 14); } }
+  }
   panel(598, 40, 346, 460);
   ctx.textAlign = 'center'; ctx.fillStyle = '#f2c46d'; ctx.font = `bold 24px ${FONT}`; ctx.fillText('Paused', 771, 76);
   drawControls(771, 112, 13, 22);
@@ -5518,7 +5633,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyG' && !e.repeat && state === 'pause') { e.preventDefault(); setLowMem(!lowMem); }   // low-memory mode on/off
 });
 for (const id of ZONE_ORDER) ZONES[id] = ISLES[id](); ZONES.tower = buildTower(); ZONES.gallery = buildGallery(); titleSave = readSave();
-window.__lumen = { wx, rainDim, underSky, get SKY() { return SKY; }, get skyTop() { return skyTop; }, saveGame, readSave, continueGame, get bossesDown() { return bossesDown; }, get checkpoint() { return checkpoint; }, findSnags, snags: () => SNAG_DEF, hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: [...ZONE_ORDER, 'tower', 'gallery'] }), get zone() { return zoneId; }, get boss() { return boss; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
+window.__lumen = { openSail: () => usePassage(PASS_DEF.find(q => q.to === '*')), get cross() { return cross; }, wx, rainDim, underSky, get SKY() { return SKY; }, get skyTop() { return skyTop; }, saveGame, readSave, continueGame, get bossesDown() { return bossesDown; }, get checkpoint() { return checkpoint; }, findSnags, snags: () => SNAG_DEF, hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: [...ZONE_ORDER, 'tower', 'gallery'] }), get zone() { return zoneId; }, get boss() { return boss; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
 })();
 </script>
 </body>
