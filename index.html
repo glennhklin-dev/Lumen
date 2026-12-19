@@ -217,6 +217,8 @@ const TDEF = [
   {k:'lineSpeed',    v:900,  min:300, max:1600, s:20,   l:'Lightline speed'},
   {k:'lineHang',     v:0.6,  min:0,   max:2,    s:0.05, l:'Lightline hang time'},
   {k:'lineBounce',   v:1.25, min:0.5, max:2.5,  s:0.05, l:'Lightline: jump-off bounce (x a jump)'},
+  {k:'lineStun',     v:1.4,  min:0,   max:4,    s:0.1,  l:'Lightline: stun on a hooked flyer (s)'},
+  {k:'lineYank',     v:520,  min:0,   max:1200, s:20,   l:'Lightline: pull speed on a small flyer'},
   {k:'lineCarry',    v:0.6,  min:0,   max:1.2,  s:0.05, l:'Lightline: zip speed kept when you jump off mid-zip'},
   {k:'lineCost',     v:6,    min:0,   max:40,   s:1,    l:'Lightline oil cost'},
   {k:'emberTime',    v:1.1,  min:0.3, max:3,    s:0.05, l:'Ember Shell duration'},
@@ -257,7 +259,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.54.1';
+const VERSION = '0.55.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -493,7 +495,7 @@ function buildIsle(S) {
   }
   const m = {
     v: 1, w, h, sky: true, sea: ISLE_SEA, name: S.name, rows: null, spawn: S.spawn || S.dock.at, dock: S.dock.at,
-    beacons: S.beacons || [], lamps: S.lamps || [], pools: [], tanks: [], mirrors: [], tides: [], hooks: S.hooks || [],
+    beacons: S.beacons || [], lamps: S.lamps || [], pools: [], tanks: [], mirrors: [], tides: [], hooks: S.hooks || [], noSnag: S.noSnag || [],
     enemies: S.enemies || [], lore: S.lore || [], upgrades: [...(S.upgrades || [])], bosses: [], areas: S.areas, lighthouse: S.lighthouse || null,
     passages: [{ x: S.dock.x, gy: 55, to: '*', label: 'Take the boat', kind: 'boat', side: S.dock.side || -1 }, ...(S.passages || [])],
   };
@@ -573,7 +575,7 @@ const ISLES = {
     arena: { id: 'forge', x: 60, floor: 52, keep: ['Cinder Wick'] },          // the Forgeheart in the crater
     carve: R => { R(19, 46, 23, 46, '#'); R(114, 6, 114, 19, 'F'); },        // a basalt shelf, too high to climb; the crater's fire curtain reaches the sky
     after: m => { m.upgrades.find(u => u.name === 'Cinder Wick').x += 1; },  // behind the curtain, not in it
-    hooks: [{ x: 27, y: 43 }],
+    hooks: [{ x: 27, y: 43 }], noSnag: [[112, 0, 135, 56]],                   // no snags in the walled crater room: the fire curtain is its gate
     beacons: [{ x: 22, gy: 54 }], lamps: [{ x: 48, gy: 52 }],
     enemies: [{ t: 'crawler', x: 34, y: 52 }, { t: 'wing', x: 24, y: 46 }, { t: 'murk', x: 44, y: 52, size: 'big' }, { t: 'bloat', x: 52, y: 44 }],
     upgrades: [{ x: 127, gy: 52, kind: 'power', amt: 20, name: 'Lens Shard' }, { x: 21, gy: 46, kind: 'fuel', amt: 25, name: 'Basalt Flask' }],
@@ -911,6 +913,7 @@ function loadMap(m) {
   BEACON_DEF = clone(m.beacons || []); LAMP_DEF = clone(m.lamps || []); POOL_DEF = clone(m.pools || []);
   ENEMY_DEF = clone(m.enemies || []); LORE = clone(m.lore || []); UPG_DEF = clone(m.upgrades || []);
   TANK_DEF = clone(m.tanks || []); MIRROR_DEF = clone(m.mirrors || []); AREAS = clone(m.areas || []); TIDE_DEF = clone(m.tides || []); BOSS_DEF = clone(m.bosses || []); HOOK_DEF = clone(m.hooks || []);
+  SNAG_DEF = findSnags((x, y) => grid[y][x], W, H, HOOK_DEF, BOSS_DEF, m.noSnag);
   SRC = m.src ? { ...m.src } : { x: -5, y: -5 }; CRY = m.cry ? { ...m.cry } : { x: -5, y: -5 };
   for (const t of TANK_DEF) for (let y = t.y; y < t.y + t.h; y++) for (let x = t.x; x < t.x + t.w; x++) if (grid[y] && x > 0 && x < W - 1) grid[y][x] = 'w';
   // door bounds
@@ -977,7 +980,24 @@ let LORE = [
   { x: 178, gy: 8, title: "Keeper's Log X: The Last Keepers",
     text: "Whale oil, then lard oil, then kerosene, then electricity. Then no keepers at all: nearly every lighthouse runs itself now.\nThis one never learned how. It still needs you." },
 ];
-let HOOK_DEF = [];
+let HOOK_DEF = [], SNAG_DEF = [];
+// Natural Lightline anchors, read from the rock itself: the tip of a thin ledge or branch (rock with air above
+// and below), and the lip of an overhang (air below to hang in, air beside it). Spaced out, kept away from
+// hooks and out of the finale arenas, whose anchors are placed by hand. Pure, so tools/check-islands.js can use it.
+function findSnags(get, W, H, hooks = [], bosses = [], noSnag = []) {
+  const rock = c => c === '#' || c === 'I', air = c => c === '.';
+  const no = [...bosses.filter(b => b.id === 'lens' || b.id === 'tide').map(b => b.arena), ...(noSnag || [])];
+  const out = [], near = (x, y, r) => out.some(o => Math.abs(o.x - x) <= r && Math.abs(o.y - y) <= r);
+  for (let y = 2; y < H - 4; y++) for (let x = 2; x < W - 2; x++) {
+    const c = get(x, y); if (!rock(c) || !air(get(x, y + 1)) || !air(get(x, y + 2))) continue;
+    let side = 0; for (const s of [-1, 1]) if (air(get(x + s, y)) && air(get(x + s, y + 1))) side = s; if (!side) continue;
+    const kind = air(get(x, y - 1)) ? 'branch' : air(get(x, y + 3)) ? 'root' : null; if (!kind) continue;
+    if (no.some(a => x >= a[0] && x <= a[2] && y >= a[1] && y <= a[3])) continue;
+    if (hooks.some(h => Math.abs(h.x - x) <= 3 && Math.abs(h.y - y) <= 3) || near(x, y, 4)) continue;
+    out.push({ x, y, kind, ice: c === 'I', side });
+  }
+  return out;
+}
 let MIRROR_DEF = [{ x: 100, y: 33, d: '/' }, { x: 100, y: 37, d: '/' }, { x: 108, y: 37, d: '\\' }];
 let SRC = { x: 93, y: 33 }, CRY = { x: 108, y: 30 };
 let BEACON_DEF = [{ x: 6, gy: 40 }, { x: 48, gy: 40 }, { x: 88, gy: 40 }, { x: 121, gy: 40 }, { x: 132, gy: 56 }, { x: 172, gy: 8, final: true }];
@@ -1755,6 +1775,11 @@ function tickPlayer(dt) {
   p.inFire = !(p.emberT > 0) && hasF(p.x, p.y, p.w, p.h);
   if (p.inFire) hurtPlayer(p.x + p.w / 2 + p.facing * 6);
   p._lineTarget = upgrades.line && !p.line ? pickAnchor(p, lineAim(p, ix, U, D)) : null;
+  if (p.yank) {                                           // a reeled-in flyer stops short of you, dazed (touching it would still hurt)
+    const Y = p.yank, e = Y.e; Y.t -= dt; Y.hold -= dt;
+    if (!e.dead && Math.hypot(e.x + e.w / 2 - p.x - p.w / 2, e.y + e.h / 2 - p.y - p.h / 2) < 58) { e.vx = e.vy = 0; Y.hold = 0; }
+    if (Y.hold <= 0 && Y.t <= 0) p.yank = null;
+  }
 
   // Lantern beam: hold to pour light, burning fuel. Fuel recovers after a short rest.
   const want = isHeld('flash') && p.hurtLock <= 0 && !p.burnout && !bladeForm();
@@ -2320,7 +2345,8 @@ function drawSlash() {                                  // glow pass: the arc of
   ctx.restore();
 }
 /* =====================================================================
-   Lightline: cast a thread of light to an anchor — a light hook, a lit wick-lamp or a lit beacon —
+   Lightline: cast a thread of light to an anchor — a light hook, a lit wick-lamp, a lit beacon, a snag in the rock
+   (branch tip, overhang lip) or a flying creature —
    and ride it there; you hang a moment at the end (jump off, or cast again to chain).
    Ember Shell: wrap yourself in flame for a moment: nothing hurts you, flame curtains (F) part,
    and whatever you touch burns.
@@ -2333,8 +2359,11 @@ function blk(e, x, y) {
   if (e === P && tileAt(x, y) === 'F' && !(P.emberT > 0)) { P._fire = (x + 0.5) * TILE; return true; }
   return false;
 }
+const flyer = e => e.type === 'wing' || e.type === 'wisp' || e.type === 'bloat';
 function lineAnchors() {
   const A = HOOK_DEF.map(h => ({ x: (h.x + 0.5) * TILE, y: (h.y + 0.5) * TILE, hook: true }));
+  for (const s of SNAG_DEF) A.push({ x: (s.x + 0.5) * TILE, y: (s.y + 1) * TILE + 2, snag: s });
+  for (const e of enemies) if (!e.dead && !e.boss && flyer(e) && e.hp > 0) A.push({ x: e.x + e.w / 2, y: e.y + e.h / 2, enemy: e });
   for (const l of lamps) if (l.lit) A.push({ x: (l.x + 0.5) * TILE, y: lampFY(l) });
   for (const b of beacons) if (b.lit) A.push({ x: (b.x + 0.5) * TILE, y: b.gy * TILE - 34 });
   return A;
@@ -2348,8 +2377,9 @@ function clearLine(x0, y0, x1, y1) {                  // nothing solid (and no u
 function pickAnchor(p, aim, skip) {
   const cx = p.x + p.w / 2, cy = p.y + p.h / 2; let best = null, bs = 1e9;
   for (const a of lineAnchors()) {
-    if (skip && Math.abs(a.x - skip.x) < 2 && Math.abs(a.y - skip.y) < 2) continue;
+    if (skip && (skip.enemy ? a.enemy === skip.enemy : Math.abs(a.x - skip.x) < 2 && Math.abs(a.y - skip.y) < 2)) continue;
     const dx = a.x - cx, dy = a.y - cy, d = Math.hypot(dx, dy); if (d > T.lineRange || d < 24) continue;
+    if (a.enemy && !inView(a.x, a.y, 0)) continue;
     const off = Math.abs(angDiff(Math.atan2(dy, dx), aim)); if (off > 1.35) continue;
     const s = off * 260 + d * 0.35; if (s < bs && clearLine(cx, cy, a.x, a.y)) { bs = s; best = a; }
   }
@@ -2359,6 +2389,13 @@ const lineAim = (p, ix, U, D) => (U || D || p.beamOn || touchAim !== null) ? (p.
 function startLine(p, a) {
   if (p.fuel < T.lineCost) { burst(p.x + p.w / 2, p.y + p.h / 2, 5, { color: '#7a6a55', g: -40, smin: 20, smax: 60, lmin: 0.3, lmax: 0.6 }); return false; }
   p.fuel -= T.lineCost; p.regenT = T.regenDelay;
+  const e = a.enemy;
+  if (e && e.sz < 0.8 && e.type !== 'bloat') {          // a small flyer: reel it in, dazed, instead of riding to it
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2, dx = cx - a.x, dy = cy - a.y, d = Math.hypot(dx, dy) || 1;
+    e.vx = dx / d * T.lineYank; e.vy = dy / d * T.lineYank; e.stun = Math.max(e.stun, T.lineStun); e.flash = 0.2; e.wind = 0;
+    p.yank = { e, t: 0.22, hold: 1 }; burst(a.x, a.y, 12, { color: '#fff0c8', add: true, smin: 40, smax: 180, lmin: 0.2, lmax: 0.4 }); addShake(2);
+    return true;
+  }
   p.line = { x: a.x, y: a.y, t: 0, hang: null, a }; p.jumping = false; p.beamOn = false; p.dashT = 0;
   burst(a.x, a.y, 14, { color: '#fff0c8', add: true, smin: 40, smax: 180, lmin: 0.2, lmax: 0.45 }); addShake(1.5);
   return true;
@@ -2377,6 +2414,17 @@ function lineRelease(p, k, ix) {
 function tickLine(p, dt, jumpNow, lineNow, aim, ix = 0) {
   const L = p.line; L.t += dt; p.grounded = false;
   if (jumpNow) { lineRelease(p, T.lineBounce, ix); return true; }
+  const e = L.a.enemy;
+  if (e) {                                               // riding to a flyer: the line follows it; you strike it and spring off
+    if (e.dead || e.hp <= 0) { p.line = null; p.vx *= 0.4; p.vy = Math.min(p.vy * 0.4, 0); return true; }
+    L.x = e.x + e.w / 2; L.y = e.y + e.h / 2 - p.h / 2 - 2;
+    if (Math.hypot(e.x + e.w / 2 - p.x - p.w / 2, e.y + e.h / 2 - p.y - p.h / 2) < Math.max(e.w, e.h) / 2 + 14 + T.lineSpeed * dt) {   // within this frame's reach: strike before it can touch you
+      e.stun = Math.max(e.stun, T.lineStun); e.flash = 0.25; e.wind = 0; e.vx = Math.sign(p.vx || p.facing) * 220; e.vy = 260;
+      p.inv = Math.max(p.inv, 0.35); addShake(3); freeze = Math.max(freeze, 0.04);
+      burst(e.x + e.w / 2, e.y + e.h / 2, 16, { color: '#fff0c8', add: true, smin: 60, smax: 240, lmin: 0.15, lmax: 0.4 });
+      lineRelease(p, T.lineBounce, ix); return true;
+    }
+  }
   if (lineNow) { const nx = pickAnchor(p, aim, L.a); if (nx && startLine(p, nx)) return true; }
   if (L.hang !== null) {
     L.hang -= dt; p.vx = 0; p.vy = 0;
@@ -2418,8 +2466,40 @@ function drawHooks() {                                // light hooks: a ring of 
     ctx.fillStyle = '#fff2d0'; ctx.beginPath(); ctx.arc(x, y, 2.5 + k, 0, 7); ctx.fill();
   }
 }
+// Snags: a tangle of old root under an overhang, a split twig at a branch tip, an icicle under ice. Dark and quiet:
+// they show only as shapes, and catch a faint gleam in the glow pass when Lightline can reach them.
+function drawSnags() {
+  for (const s of SNAG_DEF) {
+    const x = (s.x + 0.5) * TILE, y = (s.y + 1) * TILE;
+    if (!inView(x, y, 40)) continue;
+    const sw = Math.sin(time * 1.3 + s.x * 0.7) * 1.5;
+    if (s.ice) {
+      ctx.fillStyle = '#6f8da0'; ctx.beginPath(); ctx.moveTo(x - 6, y - 1); ctx.lineTo(x + 5, y - 1); ctx.lineTo(x + 1, y + 15); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(220,240,255,.5)'; ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x - 1, y); ctx.lineTo(x + 0.5, y + 10); ctx.closePath(); ctx.fill();
+      continue;
+    }
+    ctx.strokeStyle = '#3a2c20'; ctx.lineCap = 'round';
+    if (s.kind === 'branch') {                         // a twig forks off the tip and dips
+      const tx = x + s.side * 12, ty = y - TILE / 2;
+      ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, ty); ctx.quadraticCurveTo(tx, ty - 2, tx + s.side * 5, ty + 5 + sw); ctx.stroke();
+      ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(tx - s.side * 2, ty); ctx.lineTo(tx + s.side * 3, ty - 7); ctx.stroke();
+      ctx.fillStyle = '#4a3828'; ctx.beginPath(); ctx.arc(tx + s.side * 5, ty + 5 + sw, 3, 0, 7); ctx.fill();
+    } else {                                            // a root loop hangs from the lip, its end trailing
+      ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(x - 5, y - 2); ctx.bezierCurveTo(x - 7, y + 10, x + 6 + sw, y + 12, x + 4, y - 2); ctx.stroke();
+      ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x + 2, y + 8); ctx.quadraticCurveTo(x + 6 + sw, y + 14, x + 3 + sw * 1.5, y + 20); ctx.stroke();
+    }
+  }
+}
 function drawLineFx() {                               // glow pass: the thread, the aura, the fire curtains
   const p = P;
+  if (upgrades.line) for (const s of SNAG_DEF) {
+    const x = (s.x + 0.5) * TILE, y = (s.y + 1) * TILE + 6;
+    if (Math.abs(x - p.x) < T.lineRange && Math.abs(y - p.y) < T.lineRange && Math.hypot(x - p.x, y - p.y) < T.lineRange) glow(x, y, 14, 'rgba(255,220,160,.16)');
+  }
+  if (p.yank) {
+    const e = p.yank.e, k = Math.max(0, p.yank.t) / 0.22; ctx.strokeStyle = `rgba(255,232,180,${0.85 * k})`; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(p.x + p.w / 2, p.y + p.h / 2); ctx.lineTo(e.x + e.w / 2, e.y + e.h / 2); ctx.stroke();
+  }
   for (const h of HOOK_DEF) { const hx = (h.x + 0.5) * TILE, hy = (h.y + 0.5) * TILE, near = upgrades.line && Math.hypot(hx - p.x, hy - p.y) < T.lineRange * 1.3; glow(hx, hy, 22, `rgba(255,220,160,${near ? 0.35 : 0.1})`); }
   if (upgrades.line && !p.line && state === 'play') {           // show what a cast would catch
     const a = p._lineTarget;
@@ -4791,7 +4871,7 @@ function render() {
     // build one chunk of the ring just outside the view per quiet frame, so walking never waits on a new one
     if (chunkCache.size === had) outer: for (let cy = Math.max(0, y0 - 1); cy <= Math.min(Math.ceil(H / CHUNK) - 1, y1 + 1); cy++) for (let cx = Math.max(0, x0 - 1); cx <= Math.min(Math.ceil(W / CHUNK) - 1, x1 + 1); cx++)
       if (!chunkCache.has(cy * 1000 + cx)) { getChunk(cx, cy); break outer; } }
-  drawProps(); drawPassages(); drawLighthouse(); drawGallery(); drawHooks(); drawGlobs();
+  drawProps(); drawPassages(); drawLighthouse(); drawGallery(); drawHooks(); drawSnags(); drawGlobs();
   for (const e of enemies) if (!e.dead && !e.boss && eView(e) && e.type !== 'wing' && e.type !== 'wisp' && e.type !== 'drip') groundShadow(e.x + e.w / 2, e.y + e.h, Math.max(14, e.w * 0.75));
   if (state !== 'dying') groundShadow(P.x + P.w / 2, P.y + P.h, 17);
   for (const e of enemies) if (!e.dead && eView(e)) drawEnemy(e);
@@ -5905,7 +5985,7 @@ OFFICIAL = officialMap(); for (const id of ZONE_ORDER) ZONES[id] = ISLES[id](); 
 try { const raw = localStorage.getItem(MAP_KEY);                 // an editor map from an older official map: set it aside
   if (raw && !customMap()) { localStorage.setItem(MAP_OLD_KEY, raw); localStorage.removeItem(MAP_KEY); }
 } catch (e) {}
-window.__lumen = { hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: [...ZONE_ORDER, 'tower', 'gallery'] }), get zone() { return zoneId; }, get boss() { return boss; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
+window.__lumen = { findSnags, snags: () => SNAG_DEF, hurt: (d = 1) => { P.inv = 0; P.hurtLock = 0; hurtPlayer(P.x - 10, d); }, mend, chunks: () => chunkCache.size, flushChunks, setLowMem, get lowMem() { return lowMem; }, get gpuResets() { return gpuResets; }, globsN: () => globs.length, ed, enterEditor, exitEditor, edReach, tile: (x, y) => tileAt(x, y), solid: (x, y) => isSolid(x, y), T, get P() { return P; }, get state() { return state; }, get logOpen() { return logOpen; }, get enemies() { return enemies; }, get beam() { return beam; }, get door() { return door; }, pools: () => pools, upgrades: () => upgrades, tide: t => { if (t != null) tideClock = t; return tideClock; }, nav: () => ({ waypin, wayPath: wayPath && wayPath.length, chartCur, travelFx: !!travelFx, boss: boss && boss.def.id, down: [...bossesDown] }), beacons: () => beacons, hidden: () => hidden, mirrors: () => mirrors, lamps: () => lamps, embers: () => embers, tick, newGame, goZone, zones: () => ({ ZONES, order: [...ZONE_ORDER, 'tower', 'gallery'] }), get zone() { return zoneId; }, get boss() { return boss; }, bossOff: () => { if (boss) endBoss(false); }, bossWin: () => { if (boss) endBoss(true); } };
 })();
 </script>
 </body>
