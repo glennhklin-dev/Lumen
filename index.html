@@ -248,7 +248,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.52.0';
+const VERSION = '0.52.1';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -334,7 +334,11 @@ makeStick('aimZone', 'aimStick', () => ({ x: innerWidth - 80, y: innerHeight - 7
   () => { vHeld.flash = false; touchAim = null; },
   () => { vHeld.flash = true; pressed.flash = true; touchAim = null; });
 canvas.addEventListener('pointerdown', ev => {
-  if (state === 'title' || state === 'reveal') pressed.start = true;
+  if (state === 'title') {
+    const r = canvas.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * VW, gy = (ev.clientY - r.top) / r.height * VH, B = FINALE_BTN;
+    if (gx > B.x && gx < B.x + B.w && gy > B.y - 6 && gy < B.y + B.h + 6) finaleTest = !finaleTest; else pressed.start = true;
+  }
+  else if (state === 'reveal') pressed.start = true;
   else if (state === 'pause' && chartView) {             // tap the chart: move the cursor there; tap the same spot again to act
     const r = canvas.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * VW, gy = (ev.clientY - r.top) / r.height * VH;
     const ux = (gx - VW / 2) / uiScale + VW / 2, uy = (gy - VH / 2) / uiScale + VH / 2, v = chartView;
@@ -1284,12 +1288,13 @@ function newGame() {
   beam = { pts: [], hit: false };
   prerenderLevel();
   snapCam();
-  if (FINALE_TEST) {                        // ?finale in the address: start inside the lighthouse with every lamp and ability (for playtests)
+  if (finaleTest) {                        // ?finale in the address: start inside the lighthouse with every lamp and ability (for playtests)
     bossesDown = new Set(ISLE_BOSSES); Object.assign(upgrades, { dash: true, blade: true, prism: true, line: true, ember: true }); syncAbilityUI();
     goZone('tower'); toast('Finale test: all five lamps burn, every ability is yours.', 3);
   }
 }
-const FINALE_TEST = /[?&]finale\b/.test(location.search);
+let finaleTest = /[?&]finale\b/.test(location.search);        // also toggled on the title screen (tap the button, or F)
+const FINALE_BTN = { x: 960 / 2 - 95, y: 420, w: 190, h: 30 };
 
 /* =====================================================================
    Zones: the archipelago is several maps, each its own size (the island, and for now the old caves).
@@ -2498,6 +2503,8 @@ function lensStair(b, dt) {
   }
   b.broken = b.broken.filter(br => br.stage !== 'done');
 }
+// The Gale Roc's perches were placed on the old cave map; arenas stamped onto the islands move with the boss, so do they.
+function rocPerches(d) { const o = (OFFICIAL && OFFICIAL.bosses.find(q => q.id === 'roc')) || d, dx = d.x - o.x, dy = d.y - o.y; return [[251.5, 22], [228.5, 19], [268.5, 31]].map(([x, y]) => [x + dx, y + dy]); }
 const BOSS_AI = {
   /* The Dark Lens: the lighthouse's own lens, gone wrong. It turns at the top of the tower and gathers the dark the way it
      once gathered the flame. Its three facets (red, blue, white glass on the turning rim) are sealed: light alone does nothing.
@@ -2679,13 +2686,13 @@ const BOSS_AI = {
     // circle high over the arena
     const tx = clamp(pcx + Math.cos(e.t * 0.7) * 300, A.x0 + 50, A.x1 - 50), ty = clamp(pcy - 190, A.y0 + 50, A.y1 - 120) + Math.sin(e.t * 1.4) * 40;
     e.vx = approach(e.vx, clamp((tx - ecx) * 2, -260, 260), 500 * dt); e.vy = approach(e.vy, clamp((ty - ecy) * 2, -200, 200), 500 * dt);
-    e.x += e.vx * dt; e.y += e.vy * dt; e.dir = Math.sign(e.vx) || e.dir;
+    e.x = clamp(e.x + e.vx * dt, A.x0, A.x1 - e.w); e.y = clamp(e.y + e.vy * dt, A.y0, A.y1 - e.h); e.dir = Math.sign(e.vx) || e.dir;   // it never leaves its arena
     if (b.cd > 0) return;
     const r = Math.random();
     if (r < 0.32) { e.state = 'tele'; e.st = 0.55; b.cd = 2.6 * fast; burst(ecx, ecy, 10, { color: '#cfc4ff', add: true }); }
     else if (r < 0.55) { e.state = 'gust'; e.st = 2.2; }
     else if (r < 0.8) { fan(ecx, ecy, b.phase === 2 ? 7 : 5, 0.18, 260, 'feather'); b.cd = 2 * fast; }
-    else { const sp = [[251.5, 22], [228.5, 19], [268.5, 31]][Math.floor(Math.random() * 3)]; b.perch = { x: sp[0] * TILE, y: sp[1] * TILE - e.h / 2 }; e.state = 'toperch'; }
+    else { const sp = rocPerches(b.def)[Math.floor(Math.random() * 3)]; b.perch = { x: sp[0] * TILE, y: sp[1] * TILE - e.h / 2 }; e.state = 'toperch'; }
   },
   /* The Forgeheart: a molten heart in a crust of slag, hung over the lowest vent. It throws arcs of embers,
      raises pillars of flame where it marks the floor, and floods the floor with fire (climb!). After each
@@ -2803,7 +2810,7 @@ function drawDormantBosses() {                       // before the fight the are
     } else if (d.kind === 'lens') {
       ['red', 'blue', 'white'].forEach((hue, idx) => { const a = time * 0.1 + idx * Math.PI * 2 / 3; ctx.save(); ctx.translate(cx + Math.cos(a) * LENS_R, cy + Math.sin(a) * LENS_R); BART.BODY.facet({ hue, t: time, flash: 0, vuln: 0.35 }); ctx.restore(); });
     } else if (d.kind === 'roc') {
-      ctx.save(); ctx.translate(251.5 * TILE, 22 * TILE - 16); ctx.scale(0.7, 0.7); BART.roc({ t: time, state: 'perch', flash: 0, dir: -1, fv: -1 }); ctx.restore();
+      const sp = rocPerches(d)[0]; ctx.save(); ctx.translate(sp[0] * TILE, sp[1] * TILE - 16); ctx.scale(0.7, 0.7); BART.roc({ t: time, state: 'perch', flash: 0, dir: -1, fv: -1 }); ctx.restore();
     }
   }
   if (boss && boss.def.kind === 'mother') BART.motherShelf((boss.def.x + 0.5) * TILE, (boss.def.y + 0.5) * TILE, 1);
@@ -2970,7 +2977,7 @@ function traceBeam() {
 function tick(dt) {
   if (take('tune')) toggleTune();
   if (state === 'edit') { clearPressed(); return; }
-  if (state === 'title') { if (take('start') || take('jump') || take('flash')) { newGame(); state = 'play'; fade = 1; clearPressed(); } return; }
+  if (state === 'title') { if (take('line')) finaleTest = !finaleTest; if (take('start') || take('jump') || take('flash')) { newGame(); state = 'play'; fade = 1; clearPressed(); } return; }
   if (state === 'pause') { if (take('pause') || take('start')) { state = 'play'; chartCur = null; clearPressed(); return; } tickPauseChart(dt); time += dt; return; }
   if (state === 'reveal') {
     stateT += dt; tickParticles(dt);
@@ -4909,6 +4916,8 @@ function drawTitle() {
   ctx.fillStyle = '#9fb6c0'; ctx.font = `italic 20px ${FONT}`; ctx.fillText('The Sunken Coast', VW / 2, 264);
   const a = 0.55 + 0.45 * Math.sin(time * 3);
   ctx.fillStyle = `rgba(242,196,109,${a})`; ctx.font = `18px ${FONT}`; ctx.fillText('Press Enter, Jump, or tap to begin', VW / 2, 380);
+  { const B = FINALE_BTN; ctx.strokeStyle = finaleTest ? 'rgba(242,196,109,.8)' : 'rgba(159,182,192,.35)'; ctx.lineWidth = 1; ctx.strokeRect(B.x, B.y, B.w, B.h);   // playtest switch for the lighthouse finale
+    ctx.fillStyle = finaleTest ? '#f2c46d' : 'rgba(159,182,192,.6)'; ctx.font = `14px ${FONT}`; ctx.fillText(`Finale test: ${finaleTest ? 'ON' : 'off'}  (tap or F)`, VW / 2, B.y + 20); }
   ctx.fillStyle = 'rgba(159,182,192,.45)'; ctx.font = `13px ${FONT}`; ctx.fillText(customActive ? 'Playing your custom map  ·  M to edit' : 'Controls are on the pause screen', VW / 2, 514);
   drawVersion();
 }
