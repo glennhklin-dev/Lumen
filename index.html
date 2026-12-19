@@ -221,7 +221,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.59.0';
+const VERSION = '0.60.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -578,6 +578,9 @@ function buildIsle(S) {
   m.rows = g.map(r => r.join(''));
   return m;
 }
+// Island links (v0.60): a skiff beached at each island's east end rows on round the ring (Isle > Ember > Reef > Gale > Rime > Isle)
+// to the next island's dock. Each sits past that island's last gate, so it rewards clearing the island.
+const skiff = (x, gy, to, name) => ({ x, gy, to, kind: 'skiff', label: 'Row the skiff to ' + name });
 const ISLES = {
   isle: () => buildIsle({
     name: "Keeper's Isle", w: 260, spawn: { x: 14, gy: 56 }, dock: { x: 5, p0: 2, p1: 10, at: { x: 13, gy: 56 } },
@@ -588,10 +591,11 @@ const ISLES = {
       R(56, 47, 63, 47, '#'); R(56, 48, 56, 49, 'R'); R(63, 48, 63, 49, '#');   // a low ruin you climb over; its door is a red seal
       for (let i = 0, y = 55; y >= 31; y -= 3, i++) R(i % 2 ? 183 : 181, y, i % 2 ? 184 : 182, y, '#');   // zigzag ledges out of the sea, back to the west side
       for (let i = 0, y = 43; y >= 25; y -= 3, i++) { R(i % 2 ? 77 : 81, y, i % 2 ? 79 : 83, y, '#'); R(i % 2 ? 114 : 110, y, i % 2 ? 116 : 112, y, '#'); }   // old branches up to the arch: the fight below is optional
+      R(241, 55, 250, 66, '#'); R(242, 50, 249, 50, '#'); R(242, 51, 242, 54, 'R'); R(249, 51, 249, 54, '#');   // the east boathouse: a red seal for a door
     },
     beacons: [{ x: 18, gy: 56 }, { x: 72, gy: 48 }, { x: 237, gy: 55 }],
     lamps: [{ x: 53, gy: 50 }, { x: 80, gy: 46 }, { x: 147, gy: 29 }],
-    enemies: [{ t: 'murk', x: 31, y: 55 }, { t: 'wing', x: 66, y: 42 }, { t: 'murk', x: 114, y: 46 }, { t: 'murk', x: 126, y: 40 }, { t: 'wing', x: 140, y: 24 }, { t: 'murk', x: 205, y: 35 }],
+    enemies: [{ t: 'murk', x: 31, y: 55 }, { t: 'wing', x: 66, y: 42 }, { t: 'murk', x: 114, y: 46 }, { t: 'murk', x: 126, y: 40 }, { t: 'wing', x: 140, y: 24 }, { t: 'murk', x: 205, y: 32 }, { t: 'wing', x: 184, y: 22 }],
     upgrades: [{ x: 60, gy: 50, kind: 'power', amt: 20, name: 'Lens Shard' }, { x: 239, gy: 55, kind: 'fuel', amt: 25, name: 'Oil Flask' }],
     lore: [
       { x: 22, gy: 56, title: "Keeper's Log: Landfall",
@@ -604,7 +608,7 @@ const ISLES = {
         text: "My mother kept this light for thirty years. She said the worst nights were never the storms. They were the fog, when the beam goes nowhere and you sound the horn instead, over and over, until morning." },
     ],
     lighthouse: { x: 162, gy: 27 },
-    passages: [{ x: 162, gy: 27, to: 'tower', label: 'Enter the lighthouse', kind: 'tower', need: 5 }],   // opens when all five lamps burn
+    passages: [{ x: 162, gy: 27, to: 'tower', label: 'Enter the lighthouse', kind: 'tower', need: 5 }, skiff(246, 55, 'ember', 'Ember Caldera')],   // opens when all five lamps burn
     areas: [
       { name: 'Landfall Beach', x0: 0, x1: 47, y0: 0, y1: ISLE_H - 1, theme: 'isle', tier: 1 },
       { name: 'The Old Ruins', x0: 48, x1: 75, y0: 0, y1: ISLE_H - 1, theme: 'isle', tier: 1 },
@@ -614,10 +618,10 @@ const ISLES = {
     ],
   }),
   gale: () => buildIsle({
-    name: 'Gale Stacks', w: 200, dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
+    name: 'Gale Stacks', w: 200, passages: [skiff(172, 46, 'rime', 'Rime Shelf')], dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
     ground: [[0, 66], [10, 56], [20, 54], [28, 52], [36, 50], [140, 50], [146, 52], [149, 54], [151, 66], [156, 52], [159, 66], [164, 49], [167, 66], [172, 46], [175, 66]],
     arena: { id: 'roc', x: 60, floor: 50 },                                   // the Gale Roc's nest ground, walled by old stone
-    carve: R => { R(38, 47, 44, 47, '#'); R(38, 48, 38, 49, 'B'); R(44, 48, 44, 49, '#'); },   // a store hut, its door a blue seal
+    carve: R => { R(38, 47, 44, 47, '#'); R(38, 48, 38, 49, 'B'); R(44, 48, 44, 49, '#'); R(171, 51, 171, 51, '#'); R(175, 51, 175, 51, '#'); },   // a store hut, its door a blue seal
     beacons: [{ x: 22, gy: 54 }], lamps: [{ x: 48, gy: 50 }],
     enemies: [{ t: 'wing', x: 30, y: 44 }, { t: 'murk', x: 47, y: 50 }, { t: 'wisp', x: 40, y: 42 }, { t: 'shell', x: 144, y: 50 }, { t: 'wing', x: 162, y: 42 }],
     upgrades: [{ x: 173, gy: 46, kind: 'mask', amt: 1, name: 'Gale Wick' }, { x: 41, gy: 50, kind: 'fuel', amt: 25, name: 'Stack Flask' }],
@@ -628,10 +632,10 @@ const ISLES = {
     areas: [{ name: 'Gale Stacks', x0: 0, x1: 199, y0: 0, y1: ISLE_H - 1, theme: 'spire', tier: 2 }],
   }),
   rime: () => buildIsle({
-    name: 'Rime Shelf', w: 180, dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
+    name: 'Rime Shelf', w: 180, passages: [skiff(127, 54, 'isle', "Keeper's Isle")], dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
     ground: [[0, 66], [10, 56], [18, 54], [26, 52], [34, 50], [105, 66], [111, 50], [123, 52], [126, 54], [129, 66]],
     arena: { id: 'warden', x: 50, floor: 50 },                                // the Rime Warden's hall, its roof long fallen
-    carve: R => { R(34, 50, 48, 50, 'I'); R(105, 53, 105, 53, '#'); R(27, 49, 32, 49, '#'); R(27, 50, 27, 51, 'F'); R(32, 50, 32, 51, '#'); },   // ice underfoot; a ledge out of the crevasse; a shrine behind a curtain of fire
+    carve: R => { R(106, 54, 106, 55, '#'); R(34, 50, 48, 50, 'I'); R(105, 53, 105, 53, '#'); R(27, 49, 32, 49, '#'); R(27, 50, 27, 51, 'F'); R(32, 50, 32, 51, '#'); },   // ice underfoot; a ledge out of the crevasse; a shrine behind a curtain of fire
     beacons: [{ x: 20, gy: 54 }], lamps: [{ x: 40, gy: 50 }, { x: 100, gy: 50 }],
     enemies: [{ t: 'shell', x: 37, y: 50 }, { t: 'wisp', x: 100, y: 44 }, { t: 'murk', x: 116, y: 50 }],
     upgrades: [{ x: 119, gy: 50, kind: 'mask', amt: 1, name: 'Frost Wick' }, { x: 30, gy: 52, kind: 'fuel', amt: 25, name: 'Shrine Flask' }],
@@ -642,7 +646,7 @@ const ISLES = {
     areas: [{ name: 'Rime Shelf', x0: 0, x1: 179, y0: 0, y1: ISLE_H - 1, theme: 'ice', tier: 2 }],
   }),
   ember: () => buildIsle({
-    name: 'Ember Caldera', w: 190, dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
+    name: 'Ember Caldera', w: 190, passages: [skiff(132, 54, 'reef', 'Wreck Reef')], dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
     ground: [[0, 66], [10, 56], [18, 54], [26, 52], [131, 54], [134, 66]],
     arena: { id: 'forge', x: 60, floor: 52, keep: ['Cinder Wick'] },          // the Forgeheart in the crater
     carve: R => { R(19, 46, 23, 46, '#'); R(114, 6, 114, 19, 'F'); },        // a basalt shelf, too high to climb; the crater's fire curtain reaches the sky
@@ -658,9 +662,10 @@ const ISLES = {
     areas: [{ name: 'Ember Caldera', x0: 0, x1: 189, y0: 0, y1: ISLE_H - 1, theme: 'ember', tier: 3 }],
   }),
   reef: () => buildIsle({
-    name: 'Wreck Reef', w: 180, dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
+    name: 'Wreck Reef', w: 180, passages: [skiff(131, 48, 'gale', 'Gale Stacks')], dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
     ground: [[0, 66], [10, 56], [18, 55], [26, 53], [34, 50], [91, 50], [101, 53], [104, 55], [108, 66], [114, 52], [116, 66], [128, 48], [132, 66]],
     arena: { id: 'eel', x: 60, floor: 50 },                                   // the Lightless, in the drowned yard of the wreckers' fort
+    carve: R => { R(133, 54, 133, 55, '#'); R(132, 51, 132, 51, '#'); },     // barnacled steps up the rock from the east sea
     after: m => { const u = m.upgrades.find(u => u.kind === 'line'); u.x = 76; u.gy = 50; },   // on the floor: no other ability needed to take it
     beacons: [{ x: 20, gy: 55 }], lamps: [{ x: 46, gy: 50 }],
     hooks: [{ x: 112, y: 48 }, { x: 120, y: 44 }, { x: 129, y: 42 }],          // a Lightline route out to the rock
@@ -1215,6 +1220,7 @@ function continueGame() {
 const passageNear = () => { const pcx = P.x + P.w / 2, pcy = P.y + P.h / 2; return PASS_DEF.find(q => (!q.after || bossesDown.has(q.after)) && Math.abs((q.x + 0.5) * TILE - pcx) < 34 && Math.abs((q.gy - 0.5) * TILE - pcy) < 44); };
 function usePassage(q) {
   if (q.kind === 'great') { fireGreatLamp(); return; }
+  if (q.kind === 'skiff') { if (boss) return; cross = { from: zoneId, to: q.to, t: 0, dur: 3.6 }; state = 'crossing'; P.beamOn = false; P.vx = 0; toasts = []; clearPressed(); return; }
   if (q.need && lighthouseProgress() < q.need) { const n = lighthouseProgress(); toast(`The door will not open. ${n ? n + ' of 5 lamps burn' : 'The lamp room is dark'}. Each guardian of the isles holds one.`, 3.4); return; }
   if (!q.to) { toast(q.msg || 'Not yet.', 2.6); return; }
   if (q.to === '*') { if (boss) return; const list = ZONE_ORDER.filter(id => id !== zoneId); sail = { list, sel: 0, hu: false, hd: false }; P.beamOn = false; P.vx = 0; toasts = []; return; }
@@ -3823,6 +3829,11 @@ function drawPassages() {
     } else if (q.kind === 'door') {                // the lighthouse door from inside: an arch of night sky
       ctx.fillStyle = '#0a1226'; ctx.beginPath(); ctx.moveTo(bx - 13, by); ctx.lineTo(bx - 13, by - 30); ctx.arc(bx, by - 30, 13, Math.PI, 0); ctx.lineTo(bx + 13, by); ctx.fill();
       ctx.strokeStyle = '#4a4a52'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(bx - 15, by); ctx.lineTo(bx - 15, by - 30); ctx.arc(bx, by - 30, 15, Math.PI, 0); ctx.lineTo(bx + 15, by); ctx.stroke();
+    } else if (q.kind === 'skiff') {               // a small boat drawn up on the rock, its oars shipped
+      const x = bx, y = by - 1;
+      ctx.fillStyle = '#33251a'; ctx.beginPath(); ctx.moveTo(x - 24, y - 12); ctx.lineTo(x + 24, y - 13); ctx.quadraticCurveTo(x + 18, y, x + 6, y); ctx.lineTo(x - 12, y); ctx.quadraticCurveTo(x - 22, y - 3, x - 24, y - 12); ctx.fill();
+      ctx.fillStyle = '#523d27'; ctx.fillRect(x - 22, y - 14, 45, 2.5);
+      ctx.strokeStyle = '#6b5434'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 16, y - 16); ctx.lineTo(x + 20, y - 19); ctx.stroke();
     } else if (q.kind === 'boat') {                // a rowboat tied off the end of the pier
       const x = (q.side || 1) < 0 ? bx - 118 : bx + 46, y = SEA_ROW * TILE + 2 + Math.sin(time * 1.4) * 2;
       ctx.fillStyle = '#3b2b1c'; ctx.beginPath(); ctx.moveTo(x - 34, y - 10); ctx.lineTo(x + 34, y - 12); ctx.quadraticCurveTo(x + 26, y + 8, x + 8, y + 8); ctx.lineTo(x - 18, y + 8); ctx.quadraticCurveTo(x - 30, y + 4, x - 34, y - 10); ctx.fill();
