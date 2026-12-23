@@ -224,7 +224,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.60.2';
+const VERSION = '0.60.3';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -5640,7 +5640,7 @@ function frame(now) {
   while (acc >= STEP) { tick(STEP); acc -= STEP; }
   if (state !== 'title' && state !== 'edit') updateCam(dt);
   shake = Math.max(0, shake - dt * 45);
-  const idle = state !== 'play' || !!logOpen || !!travel;      // menus and logs: hide the on-screen controls
+  const idle = state !== 'play' || !!logOpen || !!travel || !!sail;   // menus and logs: hide the on-screen controls (their stick zones would eat the taps)
   if (idle !== touchIdle) { touchIdle = idle; touchEl.classList.toggle('idle', idle); }
   if (chunksStale) flushChunks();
   render();
