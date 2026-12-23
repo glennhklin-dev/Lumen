@@ -224,7 +224,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.60.1';
+const VERSION = '0.60.2';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -2449,6 +2449,14 @@ function fan(x, y, n, spread, speed, kind) {
   const base = Math.atan2(P.y + P.h / 2 - y, P.x + P.w / 2 - x);
   for (let i = 0; i < n; i++) { const a = base + (i - (n - 1) / 2) * spread; globs.push({ kind, x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 3 }); }
 }
+// The floor under x inside an arena (px): up from the arena's floor row to the top of the rock standing on it
+// (a top-down scan would stop on rock hanging from the roof).
+// Spawns use it so nothing lands inside raised rock (the Sporemother's grotto has a stone block mid-floor).
+function arenaFloorY(d, x, w = 0) {              // with a width: the higher floor under either edge
+  let best = 1e9;
+  for (const px of w ? [x - w / 2, x + w / 2 - 1] : [x]) { const tx = Math.floor(px / TILE); let ty = d.arena[3] + 1; while (ty > d.arena[1] + 1 && isSolid(tx, ty - 1)) ty--; best = Math.min(best, ty * TILE); }
+  return best;
+}
 const arenaPx = d => ({ x0: d.arena[0] * TILE, y0: d.arena[1] * TILE, x1: (d.arena[2] + 1) * TILE, y1: (d.arena[3] + 1) * TILE });
 function aiBoss(e, dt) { e.flash -= 0; }   // bosses are driven from BOSS_AI (one brain per fight)
 const LENS_R = 74;                                  // the Dark Lens's rim, where its facets ride
@@ -2724,7 +2732,7 @@ const BOSS_AI = {
       for (let i = 0; i < (b.phase === 2 ? 4 : 3); i++) globs.push({ kind: 'spore', x: o.x + o.w / 2, y: o.y + o.h, vx: rnd(-90, 90), vy: rnd(20, 80), life: 5 });
       b.cd = 2.2 * fast;
     } else {
-      if (b.minions.filter(m => !m.dead).length < (b.phase === 2 ? 5 : 3)) for (let i = 0; i < 2; i++) { const m = spawnMurk(rnd(A.x0 + 40, A.x1 - 40), A.y1 - 40, { spawned: true, size: 'small', vy: -200, lungeCD: 1 }); b.minions.push(m); enemies.push(m); }
+      if (b.minions.filter(m => !m.dead).length < (b.phase === 2 ? 5 : 3)) for (let i = 0; i < 2; i++) { const x = rnd(A.x0 + 40, A.x1 - 40), m = spawnMurk(x, arenaFloorY(b.def, x, ETYPES.murk.w) - ETYPES.murk.h - 2, { spawned: true, size: 'small', vy: -200, lungeCD: 1 }); b.minions.push(m); enemies.push(m); }
       b.cd = 2.8 * fast;
     }
   },
