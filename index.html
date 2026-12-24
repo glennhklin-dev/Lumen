@@ -224,7 +224,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.61.0';
+const VERSION = '0.62.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -335,8 +335,18 @@ canvas.addEventListener('pointerdown', ev => {
     else { if (titleSave && !finaleTest && Math.abs(gx - VW / 2) < 200) { if (Math.abs(gy - 366) < 18) titleSel = 0; else if (Math.abs(gy - 402) < 18) titleSel = 1; } pressed.start = true; }
   }
   else if (state === 'reveal' || state === 'ending') pressed.start = true;
-  else if (state === 'pause' && (() => { const r = canvas.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * VW, gy = (ev.clientY - r.top) / r.height * VH;
-      const ux = (gx - VW / 2) / uiScale + VW / 2, uy = (gy - VH / 2) / uiScale + VH / 2; return ux > 20 && ux < 190 && uy > 46 && uy < 84; })()) chartMode = chartMode === 'chart' ? 'isles' : 'chart';   // tap the title: chart / isles
+  else if (state === 'pause') {                      // tabs, Resume, and on the chart: tap a spot, tap it again to act
+    const r = canvas.getBoundingClientRect(), ux = (ev.clientX - r.left) / r.width * VW, uy = (ev.clientY - r.top) / r.height * VH, R = PAUSE_RESUME, v = chartView;
+    if (uy < 74) {
+      if (ux > R.x - 10 && ux < R.x + R.w + 10) { pressed.start = true; return; }
+      for (const [id, label, x] of PAUSE_TABS) if (ux > x - 14 && ux < x + label.length * 12 + 14) { chartMode = id; return; }
+      return;
+    }
+    if (chartMode !== 'chart' || !v || ux < v.x || ux > v.x + v.w || uy < v.y || uy > v.y + v.h) return;
+    const tx = Math.floor(v.vx + (ux - v.x) / v.k), ty = Math.floor(v.vy + (uy - v.y) / v.k);
+    if (chartCur && Math.abs(chartCur.x - tx) <= 2 && Math.abs(chartCur.y - ty) <= 2) chartAct();
+    else chartCur = { x: tx, y: ty, fx: 0, fy: 0 };
+  }
   else if (state === 'play' && sail) {                   // tap an island to choose it; tap it again to row
     const r = canvas.getBoundingClientRect(), ts = Math.min(uiScale, 1), gx = (ev.clientX - r.left) / r.width * VW, gy = (ev.clientY - r.top) / r.height * VH;
     const ux = (gx - VW / 2) / ts + VW / 2, uy = (gy - VH / 2) / ts + VH / 2;
@@ -346,14 +356,6 @@ canvas.addEventListener('pointerdown', ev => {
     else if (best === sail.sel) pressed.interact = true; else sail.sel = best;
   }
   else if (state === 'crossing') pressed.start = true;
-  else if (state === 'pause' && chartView && chartMode === 'chart') {             // tap the chart: move the cursor there; tap the same spot again to act
-    const r = canvas.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * VW, gy = (ev.clientY - r.top) / r.height * VH;
-    const ux = (gx - VW / 2) / uiScale + VW / 2, uy = (gy - VH / 2) / uiScale + VH / 2, v = chartView;
-    if (ux < v.x || ux > v.x + v.w || uy < v.y || uy > v.y + v.h) { pressed.start = true; return; }
-    const tx = Math.floor(v.vx + (ux - v.x) / v.k), ty = Math.floor(v.vy + (uy - v.y) / v.k);
-    if (chartCur && Math.abs(chartCur.x - tx) <= 2 && Math.abs(chartCur.y - ty) <= 2) chartAct();
-    else chartCur = { x: tx, y: ty, fx: 0, fy: 0 };
-  }
   else if (travel && state === 'play') {                // tap a beacon to choose it, tap it again (or the chart) to go, tap outside to stay
     const r = canvas.getBoundingClientRect(), gx = (ev.clientX - r.left) / r.width * VW, gy = (ev.clientY - r.top) / r.height * VH, k = travel.ts || 1;
     const ux = (gx - VW / 2) / k + VW / 2, uy = (gy - VH / 2) / k + VH / 2;
@@ -3115,8 +3117,8 @@ function chartAct() {
   waypin = { x: c.x, y: c.y }; wayRoute(); toast('Waylight set.', 1.6);
 }
 function tickPauseChart(dt) {
-  if (take('hue')) chartMode = chartMode === 'chart' ? 'isles' : 'chart';
-  if (chartMode === 'isles') { clearPressed(); return; }
+  if (take('hue')) { const i = PAUSE_TABS.findIndex(t => t[0] === chartMode); chartMode = PAUSE_TABS[(i + 1) % PAUSE_TABS.length][0]; }
+  if (chartMode !== 'chart') { clearPressed(); return; }
   if (!chartCur) chartCur = { x: Math.floor((P.x + P.w / 2) / TILE), y: Math.floor((P.y + P.h / 2) / TILE), fx: 0, fy: 0 };
   const sp = 28 * dt, c = chartCur;
   c.fx += ((isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0)) * sp; c.fy += ((isHeld('down') ? 1 : 0) - (isHeld('up') ? 1 : 0)) * sp;
@@ -5162,7 +5164,7 @@ function drawLog() {
 }
 const CONTROLS = [
   ['Move', '← →  /  A D'], ['Aim up / down', '↑ ↓  /  W S'], ['Jump (hold = higher)', 'Space / Z / K'],
-  ['Lantern beam (hold)', 'X / J  (aim with ↑ ↓ ← →)'], ['Read / turn mirror', 'E / C'], ['Flashstep (once found)', 'Shift / L'], ['Prism colour (once found)', 'Q / U'], ['Lightline (once found)', 'F / I'], ['Light Blade form (once found)', 'V / Y'], ['Ember Shell (once found)', 'R / O'],
+  ['Lantern beam (hold)', 'X / J  (aim with ↑ ↓ ← →)'], ['Read / use', 'E / C'], ['Flashstep (once found)', 'Shift / L'], ['Prism colour (once found)', 'Q / U'], ['Lightline (once found)', 'F / I'], ['Light Blade form (once found)', 'V / Y'], ['Ember Shell (once found)', 'R / O'],
   ['Pause', 'Esc / P'], ['Feel tuning panel', 'T'], ['Low-memory mode', 'G'], ['Touch', 'left stick move · right stick aim & hold light'],
 ];
 // Entering a region: the keeper's pen writes its name in the margin, underlines it, and marks its danger in flames.
@@ -5186,11 +5188,12 @@ function drawAreaNote(x, y) {
   }
   ctx.restore();
 }
-function drawControls(x, y, fs = 15, lh = 24) {
-  ctx.font = `${fs}px ${FONT}`;
+function drawControls(x, y, fs = 15, lh = 24, maxH = 0) {
   const touch = touchEl.classList.contains('on');   // show only the active scheme
-  const list = touch ? [['Move', 'left stick'], ['Aim & hold the beam', 'right stick'], ['Jump', 'Jump button'], ['Read / turn mirror', 'E button'], ['Flashstep (once found)', 'Step button'], ['Prism colour (once found)', 'Hue button'], ['Lightline (once found)', 'Line button'], ['Light Blade form (once found)', 'Blade button'], ['Ember Shell (once found)', 'Shell button'], ['Pause', 'II button']]
+  const list = touch ? [['Move', 'left stick'], ['Aim & hold the beam', 'right stick'], ['Jump', 'Jump button'], ['Read / use', 'E button'], ['Flashstep (once found)', 'Step button'], ['Prism colour (once found)', 'Hue button'], ['Lightline (once found)', 'Line button'], ['Light Blade form (once found)', 'Blade button'], ['Ember Shell (once found)', 'Shell button'], ['Pause', 'II button']]
     : CONTROLS.filter(([a]) => a !== 'Touch');
+  if (maxH && list.length * lh > maxH) { const k = maxH / (list.length * lh); lh *= k; fs = Math.max(13, fs * Math.max(k, 0.85)); }
+  ctx.font = `${fs}px ${FONT}`;
   for (const [a, k] of list) { ctx.textAlign = 'right'; ctx.fillStyle = '#9fb6c0'; ctx.fillText(a, x - 10, y); ctx.textAlign = 'left'; ctx.fillStyle = '#e9dcb8'; ctx.fillText(k, x + 10, y); y += lh; }
 }
 function drawTitle() {
@@ -5370,29 +5373,35 @@ function drawTides() {
     ctx.stroke();
   }
 }
+// Pause screen (v0.62): one panel, three tabs (Chart / Isles / Controls) and a Resume button. It is laid out to
+// fill the 960x540 view at scale 1, with type large enough for phones (uiScale would push it off the screen).
+const PAUSE_TABS = [['chart', 'Chart', 40], ['isles', 'Isles', 150], ['controls', 'Controls', 250]];
+const PAUSE_RESUME = { x: 790, y: 26, w: 140, h: 40 }, PAUSE_BODY = { x: 30, y: 78, w: 900, h: 392 };
 function drawPause() {
   ctx.fillStyle = 'rgba(1,3,8,.6)'; ctx.fillRect(0, 0, VW, VH);
-  ctx.save(); ctx.translate(VW / 2, VH / 2); ctx.scale(uiScale, uiScale); ctx.translate(-VW / 2, -VH / 2);
-  const touch = touchEl.classList.contains('on');
-  panel(16, 40, 568, 460);
-  const isles = chartMode === 'isles';
-  ctx.textAlign = 'left'; ctx.fillStyle = '#f2c46d'; ctx.font = `bold 22px ${FONT}`; ctx.fillText(isles ? 'The Isles' : "Keeper's Chart", 34, 72);
-  ctx.fillStyle = 'rgba(233,220,184,.6)'; ctx.font = `italic 12px ${FONT}`;
-  if (isles) { ctx.fillText(touch ? 'Tap the title: back to the chart' : 'Q: back to the chart', 196, 72); drawIsles(30, 86, 540, 400, null); chartView = null; }
-  else {
-  ctx.fillText(touch ? 'Tap to move · tap again: waylight · tap the title: the isles' : '↑↓←→ move · Jump/E: waylight or ride · X: clear · Q: the isles', 196, 72);
-  const c = chartCur || { x: Math.floor((P.x + P.w / 2) / TILE), y: Math.floor((P.y + P.h / 2) / TILE) };
-  drawChart(30, 86, 540, 400, c.x + 0.5, c.y + 0.5, 4, -1);
-  { const v = chartView, sx = 30 + (c.x + 0.5 - v.vx) * 4, sy = 86 + (c.y + 0.5 - v.vy) * 4, onB = beacons.some(b => b.lit && Math.abs(b.x - c.x) <= 3 && Math.abs(b.gy - 1 - c.y) <= 3);
-    ctx.strokeStyle = onB ? '#ffb347' : '#fff2d0'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx - 9, sy); ctx.lineTo(sx - 3, sy); ctx.moveTo(sx + 3, sy); ctx.lineTo(sx + 9, sy); ctx.moveTo(sx, sy - 9); ctx.lineTo(sx, sy - 3); ctx.moveTo(sx, sy + 3); ctx.lineTo(sx, sy + 9); ctx.stroke();
-    if (onB) { ctx.textAlign = 'center'; ctx.fillStyle = '#ffb347'; ctx.font = `italic 13px ${FONT}`; ctx.fillText(boss ? 'held by the bars of light' : `ride the light here · ${T.flareCost} oil`, sx, sy - 14); } }
+  const touch = touchEl.classList.contains('on'), B = PAUSE_BODY;
+  ctx.fillStyle = '#050b16'; ctx.fillRect(16, 16, 928, 494);   // opaque: nothing from the game shows through
+  panel(16, 16, 928, 494);
+  ctx.textAlign = 'left'; ctx.font = `bold 22px ${FONT}`;
+  for (const [id, label, x] of PAUSE_TABS) {
+    const on = chartMode === id; ctx.fillStyle = on ? '#f2c46d' : 'rgba(233,220,184,.45)'; ctx.fillText(label, x, 56);
+    if (on) { ctx.fillRect(x, 64, ctx.measureText(label).width, 2); }
   }
-  panel(598, 40, 346, 460);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#f2c46d'; ctx.font = `bold 24px ${FONT}`; ctx.fillText('Paused', 771, 76);
-  drawControls(771, 112, 13, 22);
-  ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(233,220,184,.6)'; ctx.font = `italic 14px ${FONT}`;
-  ctx.fillText(touch ? 'Tap to resume' : 'Esc / P to resume', 771, 482);
-  ctx.restore();
+  { const R = PAUSE_RESUME; ctx.strokeStyle = 'rgba(242,196,109,.6)'; ctx.lineWidth = 1.5; ctx.strokeRect(R.x + 0.5, R.y + 0.5, R.w, R.h);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#f2c46d'; ctx.font = `20px ${FONT}`; ctx.fillText(touch ? 'Resume' : 'Resume (Esc)', R.x + R.w / 2, R.y + 27); }
+  let hint = '';
+  if (chartMode === 'isles') { drawIsles(B.x + (B.w - 540) / 2, B.y, 540, B.h, null); chartView = null; hint = touch ? '' : 'Q: next tab'; }
+  else if (chartMode === 'controls') { chartView = null; drawControls(VW / 2, B.y + 36, 18, 34, B.h - 30); hint = touch ? '' : 'Q: next tab'; }
+  else {
+    const c = chartCur || { x: Math.floor((P.x + P.w / 2) / TILE), y: Math.floor((P.y + P.h / 2) / TILE) };
+    const ck = touch ? 6 : 4;                           // phones: zoom in, the view is small
+    drawChart(B.x, B.y, B.w, B.h, c.x + 0.5, c.y + 0.5, ck, -1);
+    const v = chartView, sx = B.x + (c.x + 0.5 - v.vx) * ck, sy = B.y + (c.y + 0.5 - v.vy) * ck, onB = beacons.some(b => b.lit && Math.abs(b.x - c.x) <= 3 && Math.abs(b.gy - 1 - c.y) <= 3);
+    ctx.strokeStyle = onB ? '#ffb347' : '#fff2d0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx - 11, sy); ctx.lineTo(sx - 4, sy); ctx.moveTo(sx + 4, sy); ctx.lineTo(sx + 11, sy); ctx.moveTo(sx, sy - 11); ctx.lineTo(sx, sy - 4); ctx.moveTo(sx, sy + 4); ctx.lineTo(sx, sy + 11); ctx.stroke();
+    if (onB) { ctx.textAlign = 'center'; ctx.fillStyle = '#ffb347'; ctx.font = `italic 17px ${FONT}`; ctx.fillText(boss ? 'held by the bars of light' : `ride the light here · ${T.flareCost} oil`, sx, sy - 18); }
+    hint = touch ? 'Tap a spot, tap it again to set a waylight' : 'Arrows move · Jump/E: waylight or ride · X: clear · Q: next tab';
+  }
+  if (hint) { ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(233,220,184,.6)'; ctx.font = `italic 16px ${FONT}`; ctx.fillText(hint, B.x, 496); }
   drawVersion();
 }
 // The chart: one pixel per tile for everything the lantern has lit, framed around (fx, fy) in tiles
@@ -5428,7 +5437,7 @@ function drawChart(x, y, w, h, fx, fy, k, mark) {
     ctx.fillStyle = b.lit ? '#ffb347' : '#6a6458'; ctx.beginPath(); ctx.arc(sx(b.x + 0.5), sy(b.gy - 1), i === mark ? 6 : 3.5, 0, 7); ctx.fill();
     if (i === mark) { ctx.strokeStyle = '#fff2d0'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx(b.x + 0.5), sy(b.gy - 1), 10 + 2 * Math.sin(time * 6), 0, 7); ctx.stroke(); }
   });
-  ctx.textAlign = 'center'; ctx.font = `italic 12px ${FONT}`; ctx.fillStyle = 'rgba(239,226,192,.75)';
+  ctx.textAlign = 'center'; ctx.font = `italic ${k >= 5 ? 16 : 12}px ${FONT}`; ctx.fillStyle = 'rgba(239,226,192,.75)';
   for (const a of AREAS) if (visited.has(a.name)) { const cx = (a.x0 + a.x1) / 2, cy = (a.y0 + a.y1) / 2; ctx.fillText(a.name, sx(cx), sy(cy)); }
   if (mark < 0) {                                         // you, your waylight, and the thread between
     if (wayPath && wayPath.length > 1) { ctx.strokeStyle = 'rgba(255,214,140,.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); wayPath.forEach((q, i) => { const X = sx(q.x / TILE), Y = sy(q.y / TILE); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.stroke(); }
