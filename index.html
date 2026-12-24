@@ -224,7 +224,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.60.3';
+const VERSION = '0.61.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -269,9 +269,28 @@ for (const b of touchEl.querySelectorAll('.tb')) {
   const a = b.dataset.a;
   const on = e => { e.preventDefault(); b.setPointerCapture && b.setPointerCapture(e.pointerId); vHeld[a] = true; pressed[a] = true; if (a === 'jump' || a === 'flash') pressed.start = true; b.classList.add('down'); };
   const off = e => { e.preventDefault(); vHeld[a] = false; b.classList.remove('down'); };
-  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off);
-  b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
+  b._on = on; b._off = off;
+  b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
 }
+// Buttons are hit by nearest centre, not by their drawn edge: phones register a touch a little above where the
+// thumb feels it, and the buttons sit close together, so near-misses went to the aim stick or the button above.
+// The centre is read TB_LIFT px higher and anything within the radius plus TB_SLOP counts.
+const TB_LIFT = 7, TB_SLOP = 16;
+function nearestButton(x, y) {
+  let best = null, bd = 1e9;
+  for (const b of touchEl.querySelectorAll('.tb')) {
+    if (b.style.display === 'none') continue;
+    const r = b.getBoundingClientRect(); if (!r.width) continue;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2 - TB_LIFT, d = Math.hypot(x - cx, y - cy);
+    if (d < r.width / 2 + TB_SLOP && d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' || !touchEl.classList.contains('on') || touchEl.classList.contains('idle')) return;
+  const b = nearestButton(e.clientX, e.clientY); if (!b) return;
+  e.stopImmediatePropagation(); b._on(e);
+}, { capture: true, passive: false });
 // Twin floating joysticks (left = move, right = aim & hold the beam), Brawl Stars style.
 let touchAim = null;                       // analog beam angle while the aim stick is dragged
 const STICK_R = 40, MOVE_DZ = 0.28, AIM_DZ = 14;
