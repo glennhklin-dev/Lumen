@@ -224,7 +224,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.62.0';
+const VERSION = '0.63.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -448,38 +448,29 @@ const ARENAS = {
       "......#########.......",
       "######################"],
   },
-  roc: {
-    d: {"id":"roc","kind":"roc","x":245,"y":12,"arena":[206,4,284,30],"gates":[[204,4,204,30],[286,4,286,30],[239,31,242,31]]},
+  roc: {   // v0.63: compacted from 79x27 to 47x18 tiles (the user found the old hall too big to fight in)
+    d: {"id":"roc","kind":"roc","x":251,"y":16,"arena":[228,13,274,30],"gates":[]},
     ups: [{"x":251,"gy":22,"kind":"blade","amt":1,"name":"Light Blade","boss":"roc"}],
     rows: [
-      "##########.#...##........##...#############################..#..#####..########",
-      "######..#......................#################..#.####.#.......#.#....#######",
-      ".##.#...........................#####..######.#.......#..................##..##",
-      "...............................................................................",
-      "...............................................................................",
-      "...............................................................................",
-      "...............................................................................",
-      "...............................................................................",
-      "...............................................................................",
-      "...............................................................................",
-      "...............................................................................",
-      "...............................................................................",
-      "...............................................................................",
-      "...............................................................................",
-      "...............................................................................",
-      "######...#######...#######...#######..####.....................................",
-      "...............................................................................",
-      "...............................................................................",
-      "............................................###................................",
-      "............................................###................................",
-      "............................................###................................",
-      ".........................................#########.............................",
-      "............................................###................................",
-      "............................................###................................",
-      "###...................................###...###...###.........................#",
-      "............................................###................................",
-      "............................................###................................",
-      "#################################....###############IIIIIIIIIIIIIIIIIIIIIIIIIII"],
+      "...............................................",
+      "...............................................",
+      "...............................................",
+      "...............................................",
+      "...............................................",
+      "...............................................",
+      ".............######.........######.............",
+      "...............................................",
+      "...............................................",
+      "......................###......................",
+      "......................###......................",
+      "......................###......................",
+      "...................#########...................",
+      "......................###......................",
+      "......................###......................",
+      "......###.......###...###...###.......###......",
+      "......................###......................",
+      "......................###......................",
+      "###############################IIIIIIIIIIIIIIII"],
   },
   forge: {
     d: {"id":"forge","kind":"forge","x":366,"y":170,"arena":[337,162,395,196],"gates":[[386,160,389,160],[335,185,335,196]]},
@@ -642,24 +633,25 @@ const ISLES = {
     ],
   }),
   gale: () => buildIsle({
-    name: 'Gale Stacks', w: 200, passages: [skiff(172, 46, 'rime', 'Rime Shelf')], dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
-    ground: [[0, 66], [10, 56], [20, 54], [28, 52], [36, 50], [140, 50], [146, 52], [149, 54], [151, 66], [156, 52], [159, 66], [164, 49], [167, 66], [172, 46], [175, 66]],
+    name: 'Gale Stacks', w: 168, passages: [skiff(140, 46, 'rime', 'Rime Shelf')], dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
+    ground: [[0, 66], [10, 56], [20, 54], [28, 52], [36, 50], [108, 50], [114, 52], [117, 54], [119, 66], [124, 52], [127, 66], [132, 49], [135, 66], [140, 46], [143, 66]],
     arena: { id: 'roc', x: 60, floor: 50 },                                   // the Gale Roc's nest ground, walled by old stone
-    carve: R => { R(38, 47, 44, 47, '#'); R(38, 48, 38, 49, 'B'); R(44, 48, 44, 49, '#'); R(171, 51, 171, 51, '#'); R(175, 51, 175, 51, '#'); },   // a store hut, its door a blue seal
+    carve: R => { R(38, 47, 44, 47, '#'); R(38, 48, 38, 49, 'B'); R(44, 48, 44, 49, '#'); R(139, 51, 139, 51, '#'); 
+      R(119, 55, 119, 66, '#'); R(127, 55, 127, 66, '#'); R(135, 52, 135, 66, '#'); R(136, 55, 136, 66, '#'); R(143, 51, 143, 66, '#'); R(144, 55, 144, 66, '#'); },   // barnacle steps (columns, nothing to swim under): no sea channel is a trap   // a store hut, its door a blue seal
     beacons: [{ x: 22, gy: 54 }], lamps: [{ x: 48, gy: 50 }],
-    enemies: [{ t: 'wing', x: 30, y: 44 }, { t: 'murk', x: 47, y: 50 }, { t: 'wisp', x: 40, y: 42 }, { t: 'shell', x: 144, y: 50 }, { t: 'wing', x: 162, y: 42 }],
-    upgrades: [{ x: 173, gy: 46, kind: 'mask', amt: 1, name: 'Gale Wick' }, { x: 41, gy: 50, kind: 'fuel', amt: 25, name: 'Stack Flask' }],
+    enemies: [{ t: 'wing', x: 30, y: 44 }, { t: 'murk', x: 47, y: 50 }, { t: 'wisp', x: 40, y: 42 }, { t: 'shell', x: 112, y: 50 }, { t: 'wing', x: 130, y: 42 }],
+    upgrades: [{ x: 141, gy: 46, kind: 'mask', amt: 1, name: 'Gale Wick' }, { x: 41, gy: 50, kind: 'fuel', amt: 25, name: 'Stack Flask' }],
     lore: [{ x: 52, gy: 50, title: "Keeper's Log: Stacks",
       text: "Sea stacks are what is left when waves cut through a headland: first a cave, then an arch, then the arch falls and the pillar stands alone.\nThe big bird nests on the tallest ground here. Do not go up there for eggs. Hendrik did." },
-      { x: 143, gy: 50, title: 'Wind Log',
+      { x: 111, gy: 50, title: 'Wind Log',
         text: "Monday, force 6.\nTuesday, force 8.\nWednesday, force 9: a strong gale on Beaufort's scale. The stacks hum when it blows like this.\nThursday, the bird came down." }],
-    areas: [{ name: 'Gale Stacks', x0: 0, x1: 199, y0: 0, y1: ISLE_H - 1, theme: 'spire', tier: 2 }],
+    areas: [{ name: 'Gale Stacks', x0: 0, x1: 167, y0: 0, y1: ISLE_H - 1, theme: 'spire', tier: 2 }],
   }),
   rime: () => buildIsle({
     name: 'Rime Shelf', w: 180, passages: [skiff(127, 54, 'isle', "Keeper's Isle")], dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
     ground: [[0, 66], [10, 56], [18, 54], [26, 52], [34, 50], [105, 66], [111, 50], [123, 52], [126, 54], [129, 66]],
     arena: { id: 'warden', x: 50, floor: 50 },                                // the Rime Warden's hall, its roof long fallen
-    carve: R => { R(106, 54, 106, 55, '#'); R(34, 50, 48, 50, 'I'); R(105, 53, 105, 53, '#'); R(27, 49, 32, 49, '#'); R(27, 50, 27, 51, 'F'); R(32, 50, 32, 51, '#'); },   // ice underfoot; a ledge out of the crevasse; a shrine behind a curtain of fire
+    carve: R => { R(105, 54, 105, 66, '#'); R(106, 55, 106, 66, '#'); R(129, 55, 129, 66, '#'); R(34, 50, 48, 50, 'I'); R(105, 53, 105, 53, '#'); R(27, 49, 32, 49, '#'); R(27, 50, 27, 51, 'F'); R(32, 50, 32, 51, '#'); },   // ice underfoot; a ledge out of the crevasse; a shrine behind a curtain of fire
     beacons: [{ x: 20, gy: 54 }], lamps: [{ x: 40, gy: 50 }, { x: 100, gy: 50 }],
     enemies: [{ t: 'shell', x: 37, y: 50 }, { t: 'wisp', x: 100, y: 44 }, { t: 'murk', x: 116, y: 50 }],
     upgrades: [{ x: 119, gy: 50, kind: 'mask', amt: 1, name: 'Frost Wick' }, { x: 30, gy: 52, kind: 'fuel', amt: 25, name: 'Shrine Flask' }],
@@ -673,7 +665,7 @@ const ISLES = {
     name: 'Ember Caldera', w: 190, passages: [skiff(132, 54, 'reef', 'Wreck Reef')], dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
     ground: [[0, 66], [10, 56], [18, 54], [26, 52], [131, 54], [134, 66]],
     arena: { id: 'forge', x: 60, floor: 52, keep: ['Cinder Wick'] },          // the Forgeheart in the crater
-    carve: R => { R(19, 46, 23, 46, '#'); R(114, 6, 114, 19, 'F'); },        // a basalt shelf, too high to climb; the crater's fire curtain reaches the sky
+    carve: R => { R(19, 46, 23, 46, '#'); R(114, 6, 114, 19, 'F'); R(134, 55, 134, 66, '#'); },   // + a step out of the east sea        // a basalt shelf, too high to climb; the crater's fire curtain reaches the sky
     after: m => { m.upgrades.find(u => u.name === 'Cinder Wick').x += 1; },  // behind the curtain, not in it
     hooks: [{ x: 27, y: 43 }], noSnag: [[112, 0, 135, 56]],                   // no snags in the walled crater room: the fire curtain is its gate
     beacons: [{ x: 22, gy: 54 }], lamps: [{ x: 48, gy: 52 }],
@@ -689,7 +681,7 @@ const ISLES = {
     name: 'Wreck Reef', w: 180, passages: [skiff(131, 48, 'gale', 'Gale Stacks')], dock: { x: 5, p0: 2, p1: 9, at: { x: 12, gy: 56 } },
     ground: [[0, 66], [10, 56], [18, 55], [26, 53], [34, 50], [91, 50], [101, 53], [104, 55], [108, 66], [114, 52], [116, 66], [128, 48], [132, 66]],
     arena: { id: 'eel', x: 60, floor: 50 },                                   // the Lightless, in the drowned yard of the wreckers' fort
-    carve: R => { R(133, 54, 133, 55, '#'); R(132, 51, 132, 51, '#'); },     // barnacled steps up the rock from the east sea
+    carve: R => { R(133, 54, 133, 55, '#'); R(132, 51, 132, 51, '#'); R(116, 55, 116, 66, '#'); },   // + a barnacle step (a column) out of the channel by the post     // barnacled steps up the rock from the east sea
     after: m => { const u = m.upgrades.find(u => u.kind === 'line'); u.x = 76; u.gy = 50; },   // on the floor: no other ability needed to take it
     beacons: [{ x: 20, gy: 55 }], lamps: [{ x: 46, gy: 50 }],
     hooks: [{ x: 112, y: 48 }, { x: 120, y: 44 }, { x: 129, y: 42 }],          // a Lightline route out to the rock
@@ -1204,15 +1196,17 @@ let wantSave = false;
 const normTile = c => '#.~=GDSIRBFK'.includes(c) ? c : c === 'w' ? '.' : '#';
 function rle(a) { const o = []; let v = a[0] ? 1 : 0, n = 0; o.push(v); for (let i = 0; i < a.length; i++) { const b = a[i] ? 1 : 0; if (b === v) n++; else { o.push(n); v = b; n = 1; } } o.push(n); return o; }
 function unrle(o, len) { const a = new Uint8Array(len); let v = o[0], i = 0; for (let k = 1; k < o.length; k++) { if (v) a.fill(1, i, Math.min(len, i + o[k])); i += o[k]; v ^= 1; } return a; }
+const ZONE_REV = { gale: 2 };   // (steps added elsewhere in v0.63 only fill sea tiles a save never changes)                    // bump when a zone's layout changes: older saves then drop its terrain diff and chart
 function packZone(id, z) {
   const m = ZONES[id], g = [];
   for (let y = 0; y < m.h; y++) { const row = m.rows[y] || ''; for (let x = 0; x < m.w; x++) { const c = z.grid[y][x], o = normTile(row[x] || '#'); if (c !== o && c !== 'X' && c !== 'w') g.push(y * m.w + x, c); } }
-  return { g, s: rle(z.seen), b: z.beacons.map((b, i) => b.lit ? i : -1).filter(i => i >= 0), l: z.lamps.map((l, i) => l.lit ? [i, l.charges, l.lights] : null).filter(Boolean),
+  return { r: ZONE_REV[id] || 1, g, s: rle(z.seen), b: z.beacons.map((b, i) => b.lit ? i : -1).filter(i => i >= 0), l: z.lamps.map((l, i) => l.lit ? [i, l.charges, l.lights] : null).filter(Boolean),
     f: z.upgs.map((u, i) => u.free && (u.sealed || u.boss) ? i : -1).filter(i => i >= 0) };
 }
 function unpackZone(id, d) {                     // with the zone freshly loaded and initialised
+  if ((d.r || 1) !== (ZONE_REV[id] || 1)) { d.g = []; d.s = null; }
   for (let k = 0; k < d.g.length; k += 2) { const i = d.g[k], x = i % W, y = (i - x) / W; if (grid[y]) grid[y][x] = d.g[k + 1]; }
-  buildGlass(); seen = unrle(d.s, W * H);
+  buildGlass(); if (d.s) seen = unrle(d.s, W * H);
   for (const i of d.b) if (beacons[i]) beacons[i].lit = true;
   for (const [i, c, n] of d.l) if (lamps[i]) Object.assign(lamps[i], { lit: true, charges: c, lights: n, glow: 1 });
   for (const i of d.f) if (upgs[i]) upgs[i].free = true;
@@ -1237,6 +1231,7 @@ function continueGame() {
   for (const id of Object.keys(sv.zones)) { if (!ZONES[id]) continue; zoneId = id; loadMap(zoneMap(id)); initZone(); unpackZone(id, sv.zones[id]); ZST[id] = zoneSnap(); }
   zoneId = 'isle';
   goZone(sv.zone, 0, 0, false);
+  if (((sv.zones[sv.zone] || {}).r || 1) !== (ZONE_REV[sv.zone] || 1)) { const sp = zoneMap(sv.zone).spawn; sv.pos = { x: sp.x * TILE + 7, y: sp.gy * TILE - P.h }; }   // moved terrain: resume at the dock
   P.x = sv.pos.x; P.y = sv.pos.y; P.lastSafe = { x: P.x, y: P.y }; checkpoint = { x: P.x, y: P.y };
   P.maxFuel = maxOil(); P.cap = clamp(sv.cap ?? P.maxFuel, 1, P.maxFuel); P.fuel = P.cap; P.embers = sv.embers || 0;
   snapCam(); toasts = []; wantSave = false;
@@ -2515,7 +2510,7 @@ function lensStair(b, dt) {
   b.broken = b.broken.filter(br => br.stage !== 'done');
 }
 // The Gale Roc's perches were placed on the old cave map; arenas stamped onto the islands move with the boss, so do they.
-function rocPerches(d) { const o = ARENAS.roc.d, dx = d.x - o.x, dy = d.y - o.y; return [[251.5, 22], [228.5, 19], [268.5, 31]].map(([x, y]) => [x + dx, y + dy]); }
+function rocPerches(d) { const o = ARENAS.roc.d, dx = d.x - o.x, dy = d.y - o.y; return [[251.5, 22], [243.5, 19], [258.5, 19]].map(([x, y]) => [x + dx, y + dy]); }
 const BOSS_AI = {
   /* The Dark Lens: the lighthouse's own lens, gone wrong. It turns at the top of the tower and gathers the dark the way it
      once gathered the flame. Its three facets (red, blue, white glass on the turning rim) are sealed: light alone does nothing.

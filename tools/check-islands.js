@@ -2,7 +2,7 @@
 // Island progression check: for every island (zone), which abilities each pickup, beacon, lamp, log stone and boss
 // arena needs, starting from the island's dock. Prints the minimal ability sets ("none" = reachable at once).
 // Also flags traps (reachable spots with no way back to the dock), 40+ empty walkable columns and enemies placed in rock.
-// Model: walk, jump 3 up / 4 across (Flashstep: 8 and 8), swim along water surfaces and kick 2 up out of them,
+// Model: walk, jump 3 up / 4 across (traps use a generous 5 up / 7 across both ways) (Flashstep: 8 and 8), swim along water surfaces and kick 1 up out of them (measured: feet rise about 1.3 tiles),
 // fall onto anything; red/blue seals need Prism, fire curtains Ember Shell, hooks and snags (findSnags) Lightline. Murk water (K) kills.
 const { chromium } = require('playwright');
 (async () => {
@@ -26,8 +26,9 @@ const { chromium } = require('playwright');
       const floatC = (x, y) => open(x, y) && tc(x, y + 1) === '~';             // swimming at the surface
       const stand = (x, y) => open(x, y) && (plat(x, y + 1) || floatC(x, y));
       const land = (x, y) => { while (y < H - 1) { if (!open(x, y)) return -1; if (stand(x, y)) return y * W + x; if (tc(x, y + 1) === 'K') return -1; y++; } return -1; };
-      const nb = k => { const x = k % W, y = (k - x) / W, out = [], add = q => { if (q >= 0) out.push(q); };
-        const U = floatC(x, y) ? (ab.dash ? 6 : 2) : (ab.dash ? 8 : 3), G = ab.dash ? 8 : 4;
+      // far: the generous jump a good player makes (5 up / 7 across), used only to find traps; items use the cautious one
+      const nb = (k, far) => { const x = k % W, y = (k - x) / W, out = [], add = q => { if (q >= 0) out.push(q); };
+        const U = floatC(x, y) ? (ab.dash ? 6 : 1) : (ab.dash ? 8 : far ? 5 : 3), G = ab.dash ? 8 : far ? 7 : 4;
         for (const dx of [-1, 1]) if (open(x + dx, y)) { if (stand(x + dx, y)) add(y * W + x + dx); else add(land(x + dx, y)); }
         for (let up = 0; up <= U; up++) {
           let ok = true; for (let k2 = 0; k2 <= up; k2++) if (!open(x, y - k2)) { ok = false; break; } if (!ok) break;
@@ -46,7 +47,12 @@ const { chromium } = require('playwright');
       while (q.length) { const c = q.pop(); for (const n of nb(c)) { if (!back.has(n)) back.set(n, []); back.get(n).push(c); if (!seen.has(n)) { seen.add(n); q.push(n); } } }
       const home = new Set([start]), q2 = [start];                 // spots that can get back to the dock
       while (q2.length) { const c = q2.pop(); for (const n of back.get(c) || []) if (!home.has(n)) { home.add(n); q2.push(n); } }
-      seen.traps = [...seen].filter(k => !home.has(k));
+      const wide = new Set([start]), q3 = [start];                 // traps: reachable with the generous jump and no way home even with it (the water kick stays 1: feet rise about 1.3 tiles)
+      while (q3.length) { const c = q3.pop(); for (const n of nb(c, true)) if (!wide.has(n)) { wide.add(n); q3.push(n); } }
+      const back2 = new Map(); for (const c of wide) for (const n of nb(c, true)) { if (!back2.has(n)) back2.set(n, []); back2.get(n).push(c); }
+      const home2 = new Set([start]), q4 = [start];
+      while (q4.length) { const c = q4.pop(); for (const n of back2.get(c) || []) if (!home2.has(n)) { home2.add(n); q4.push(n); } }
+      seen.traps = [...wide].filter(k => !home2.has(k));
       return seen;
     };
     const R = sets.map(s => ({ s, r: reach(Object.fromEntries(s.map(a => [a, 1]))) }));
