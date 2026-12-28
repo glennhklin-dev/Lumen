@@ -8,7 +8,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <style>
-  html,body{margin:0;height:100%;background:#02060d;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#02060d;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  body{position:fixed;inset:0}   /* the page can never scroll: on phones a scrolled page draws fixed controls away from where taps land */
   #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
   #game{display:block;background:#050b16}
   #touch{position:fixed;inset:0;pointer-events:none;display:none;-webkit-touch-callout:none}
@@ -26,13 +27,12 @@
   #touch.on{display:block}
   #touch.idle .tb,#touch.idle .stick{opacity:0 !important;pointer-events:none}
   #touch.idle .zone{pointer-events:none}
-  .tb{position:absolute;pointer-events:auto;width:52px;height:52px;border-radius:50%;box-sizing:border-box;
+  .tb{position:absolute;pointer-events:auto;width:56px;height:56px;border-radius:50%;box-sizing:border-box;
       background:rgba(242,196,109,.10);border:2px solid rgba(242,196,109,.45);color:#f2c46d;
       font:600 14px Georgia,serif;opacity:.7;display:flex;align-items:center;justify-content:center;touch-action:none}
   .tb.down{background:rgba(242,196,109,.35)}
-  .tb.big{width:68px;height:68px;font-size:16px}
-  .tb::before{content:'';position:absolute;inset:-6px;border-radius:28%}   /* a forgiving hit area beyond the ring */
-  #tune{position:fixed;top:8px;right:8px;width:290px;max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;
+  .tb.big{width:72px;height:72px;font-size:16px}   /* touch targets: Apple asks 44 pt, Google 48 dp; these are 56+ with 12 px gaps */
+    #tune{position:fixed;top:8px;right:8px;width:290px;max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;
         background:rgba(6,14,26,.94);border:1px solid #2c4a5c;border-radius:8px;color:#d9e6ea;font:12px/1.3 system-ui,sans-serif;padding:10px;z-index:5}
   #tune[hidden]{display:none}
   #tune h3{margin:0 0 6px;font:600 14px Georgia,serif;color:#f2c46d;display:flex;justify-content:space-between}
@@ -55,14 +55,14 @@
   <div class="zone" id="aimZone"></div>
   <div class="stick" id="moveStick"><div class="knob"></div></div>
   <div class="stick" id="aimStick"><div class="knob"></div></div>
-  <div class="tb big" data-a="jump"  style="right:146px;bottom:22px">Jump</div>
-  <div class="tb" data-a="dash" id="tbDash" style="right:72px;bottom:132px;display:none">Step</div>
-  <div class="tb" data-a="interact"  style="right:12px;bottom:132px">E</div>
-  <div class="tb" data-a="hue" id="tbHue" style="right:72px;bottom:190px;display:none">Hue</div>
-  <div class="tb" data-a="line" id="tbLine" style="right:12px;bottom:190px;display:none">Line</div>
-  <div class="tb" data-a="ember" id="tbEmber" style="right:72px;bottom:248px;display:none">Shell</div>
-  <div class="tb" data-a="form" id="tbForm" style="right:12px;bottom:248px;display:none">Blade</div>
-  <div class="tb" data-a="pause"     style="right:132px;top:8px;width:44px;height:44px">II</div>
+  <div class="tb big" data-a="jump"  style="right:156px;bottom:18px">Jump</div>
+  <div class="tb" data-a="dash" id="tbDash" style="right:80px;bottom:136px;display:none">Step</div>
+  <div class="tb" data-a="interact"  style="right:12px;bottom:136px">E</div>
+  <div class="tb" data-a="hue" id="tbHue" style="right:80px;bottom:204px;display:none">Hue</div>
+  <div class="tb" data-a="line" id="tbLine" style="right:12px;bottom:204px;display:none">Line</div>
+  <div class="tb" data-a="ember" id="tbEmber" style="right:80px;bottom:272px;display:none">Shell</div>
+  <div class="tb" data-a="form" id="tbForm" style="right:12px;bottom:272px;display:none">Blade</div>
+  <div class="tb" data-a="pause"     style="right:228px;top:8px;width:48px;height:48px">II</div>
 </div>
 
 <div id="tune" hidden>
@@ -224,7 +224,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.63.0';
+const VERSION = '0.64.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -267,15 +267,14 @@ if ('ontouchstart' in window || matchMedia('(pointer:coarse)').matches) touchEl.
 addEventListener('touchstart', () => touchEl.classList.add('on'), { once: true, passive: true });
 for (const b of touchEl.querySelectorAll('.tb')) {
   const a = b.dataset.a;
-  const on = e => { e.preventDefault(); b.setPointerCapture && b.setPointerCapture(e.pointerId); vHeld[a] = true; pressed[a] = true; if (a === 'jump' || a === 'flash') pressed.start = true; b.classList.add('down'); };
-  const off = e => { e.preventDefault(); vHeld[a] = false; b.classList.remove('down'); };
+  const on = e => { e.preventDefault(); b._pid = e.pointerId; try { b.setPointerCapture(e.pointerId); } catch (_) {} vHeld[a] = true; pressed[a] = true; if (a === 'jump' || a === 'flash') pressed.start = true; b.classList.add('down'); };
+  const off = e => { if (e && e.preventDefault) e.preventDefault(); b._pid = null; vHeld[a] = false; b.classList.remove('down'); };
   b._on = on; b._off = off;
   b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
 }
-// Buttons are hit by nearest centre, not by their drawn edge: phones register a touch a little above where the
-// thumb feels it, and the buttons sit close together, so near-misses went to the aim stick or the button above.
-// The centre is read TB_LIFT px higher and anything within the radius plus TB_SLOP counts.
-const TB_LIFT = 7, TB_SLOP = 16;
+// Buttons are hit by nearest centre, not by their drawn edge, so a near-miss still counts (radius plus TB_SLOP).
+// (v0.61 also read the centre 7 px higher; that pushed hits the wrong way and is gone.)
+const TB_LIFT = 0, TB_SLOP = 14;
 function nearestButton(x, y) {
   let best = null, bd = 1e9;
   for (const b of touchEl.querySelectorAll('.tb')) {
@@ -294,9 +293,11 @@ addEventListener('pointerdown', e => {
 // Twin floating joysticks (left = move, right = aim & hold the beam), Brawl Stars style.
 let touchAim = null;                       // analog beam angle while the aim stick is dragged
 const STICK_R = 40, MOVE_DZ = 0.28, AIM_DZ = 14;
+const STICKS = [];
 function makeStick(zoneId, stickId, home, onMove, onEnd, onStart) {
   const zone = document.getElementById(zoneId), stick = document.getElementById(stickId), knob = stick.firstElementChild;
   let id = null, ox = 0, oy = 0;
+  STICKS.push({ held: () => id, release: () => { if (id === null) return; id = null; onEnd(); goHome(); } });
   const place = (x, y) => { stick.style.left = x + 'px'; stick.style.top = y + 'px'; };
   const knobAt = (dx, dy) => { knob.style.transform = `translate(${dx}px,${dy}px)`; };
   const goHome = () => { const h = home(); place(h.x, h.y); knobAt(0, 0); stick.classList.remove('active'); };
@@ -318,6 +319,23 @@ function makeStick(zoneId, stickId, home, onMove, onEnd, onStart) {
   addEventListener('resize', () => { if (id === null) goHome(); });
   goHome();
 }
+// A stick or button must never stay held: release it when its finger lifts anywhere on the page, when no finger
+// is left on the screen, when a menu takes the controls away, or when the page loses focus. (A missed pointerup
+// left the aim stick stuck under the Jump button until a reload.)
+function releaseTouch(pid) {
+  for (const st of STICKS) if (pid == null || st.held() === pid) st.release();
+  for (const b of touchEl.querySelectorAll('.tb')) if (b._pid != null && (pid == null || b._pid === pid)) b._off();
+}
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (e.pointerType !== 'mouse') setTimeout(() => releaseTouch(e.pointerId), 0); }, true);
+for (const ev of ['touchend', 'touchcancel']) addEventListener(ev, e => { if (!e.touches.length) releaseTouch(null); }, true);
+addEventListener('blur', () => releaseTouch(null)); document.addEventListener('visibilitychange', () => releaseTouch(null));
+// Never let the page scroll (see body{position:fixed}): put it back if anything moves it.
+const unscroll = () => { if (scrollX || scrollY) scrollTo(0, 0); };
+addEventListener('scroll', unscroll); if (window.visualViewport) { visualViewport.addEventListener('scroll', unscroll); visualViewport.addEventListener('resize', unscroll); }
+// ?touches: draw a dot where each touch lands (to check on a phone that taps land where you press)
+if (/[?&]touches\b/.test(location.search)) addEventListener('pointerdown', e => { const d = document.createElement('div');
+  d.style.cssText = `position:fixed;left:${e.clientX - 5}px;top:${e.clientY - 5}px;width:10px;height:10px;border-radius:50%;background:#f44;z-index:9;pointer-events:none`;
+  document.body.appendChild(d); setTimeout(() => d.remove(), 1500); }, true);
 makeStick('moveZone', 'moveStick', () => ({ x: 76, y: innerHeight - 76 }),
   (dx, dy) => {
     vHeld.left = dx < -STICK_R * MOVE_DZ; vHeld.right = dx > STICK_R * MOVE_DZ;
@@ -5664,7 +5682,7 @@ function frame(now) {
   if (state !== 'title' && state !== 'edit') updateCam(dt);
   shake = Math.max(0, shake - dt * 45);
   const idle = state !== 'play' || !!logOpen || !!travel || !!sail;   // menus and logs: hide the on-screen controls (their stick zones would eat the taps)
-  if (idle !== touchIdle) { touchIdle = idle; touchEl.classList.toggle('idle', idle); }
+  if (idle !== touchIdle) { touchIdle = idle; touchEl.classList.toggle('idle', idle); if (idle) releaseTouch(null); }
   if (chunksStale) flushChunks();
   render();
   requestAnimationFrame(frame);
