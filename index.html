@@ -178,7 +178,7 @@ const TDEF = [
   {k:'lampPush',     v:200,  min:40,  max:800,  s:10,   l:'Lamp pushes foes out (px/s)'},
   {k:'lineRange',    v:360,  min:160, max:600,  s:10,   l:'Lightline reach'},
   {k:'lineSpeed',    v:900,  min:300, max:1600, s:20,   l:'Lightline speed'},
-  {k:'lineHang',     v:0.6,  min:0,   max:2,    s:0.05, l:'Lightline hang time'},
+  {k:'lineLetGo',    v:0.55, min:0,   max:1.2,  s:0.05, l:'Lightline let-go hop (x jump)'},
   {k:'lineBounce',   v:1.25, min:0.5, max:2.5,  s:0.05, l:'Lightline: jump-off bounce (x a jump)'},
   {k:'lineStun',     v:1.4,  min:0,   max:4,    s:0.1,  l:'Lightline: stun on a hooked flyer (s)'},
   {k:'lineYank',     v:520,  min:0,   max:1200, s:20,   l:'Lightline: pull speed on a small flyer'},
@@ -224,7 +224,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.64.0';
+const VERSION = '0.65.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -864,7 +864,7 @@ const UPG_KINDS = {
   wide:    { head: 'Lantern upgrade found', desc: 'A wide-angle lens. Your beam spreads wider.', stat: ['Beam width', v => Math.round(v) + '°'] },
   dash:    { head: 'Ability found', desc: 'Step through your own light: blink to where you aim. Walls stop you; once per jump.', hint: 'Shift / L  ·  Step button  (aims with the beam)' },
   blade:   { head: 'Ability found', desc: 'Press your light into a short blade. Switch forms, and the light button cuts an arc in front of you: quick, close, cheap in oil, and it turns shots aside. The beam keeps its reach; the blade trades it for speed. Fight the way you like.', hint: 'V / Y  ·  Blade button  (switch beam ↔ blade)' },
-  line:    { head: 'Ability found', desc: 'Cast a thread of light to a light hook, a lit lamp or a lit beacon, and ride it there. Jump off, or cast again to chain.', hint: 'F / I  ·  Line button  (aim with ↑ ↓ ← →)' },
+  line:    { head: 'Ability found', desc: 'Hold to cast a thread of light to a light hook, a lit lamp or a lit beacon, ride it there and hang. Let go to hop off, jump to spring off, cast again to chain.', hint: 'hold F / I  ·  hold Line  (aim with ↑ ↓ ← →)' },
   ember:   { head: 'Ability found', desc: 'Wrap yourself in flame for a moment: nothing can hurt you, curtains of fire part, and whatever you touch burns. Costs oil.', hint: 'R / O  ·  Shell button' },
   prism:   { head: 'Ability found', desc: 'Split your light: red reaches far, blue burns wide. Colour seals and shielded foes answer to their own hue.', hint: 'Q / U  ·  Hue button  (white → red → blue)' },
 };
@@ -2282,7 +2282,12 @@ function startLine(p, a) {
 // Letting go flings you: up (a bounce bigger than a jump), keeping the zip's sideways speed or the way you lean,
 // with your air jump and Flashstep back, so you can cast again at the top of the arc.
 function lineRelease(p, k, ix) {
-  const L = p.line, zip = L.hang === null;
+  const L = p.line, zip = L.hang === null, sn = L.a && L.a.snag;
+  if (sn && !zip) {                                      // hanging under a snag's rock: step out beside the tip first, or the hop hits the rock
+    const cx = sn.x + sn.side, r0 = Math.floor(p.y / TILE), r1 = Math.floor((p.y + p.h - 1) / TILE);
+    let free = true; for (let y = r0 - 1; y <= r1; y++) if (isSolid(cx, y)) free = false;
+    if (free) p.x = (cx + 0.5) * TILE - p.w / 2;
+  }
   p.line = null; p.jumping = false; p.jumpBuf = 0; p.airJump = true; p.airDash = true;
   p.vy = Math.min(zip ? p.vy * T.lineCarry : 0, -jumpVel() * k);
   p.vx = zip ? p.vx * T.lineCarry + ix * T.runSpeed * 0.4 : ix * T.runSpeed * 1.1;
@@ -2292,6 +2297,7 @@ function lineRelease(p, k, ix) {
 function tickLine(p, dt, jumpNow, lineNow, aim, ix = 0) {
   const L = p.line; L.t += dt; p.grounded = false;
   if (jumpNow) { lineRelease(p, T.lineBounce, ix); return true; }
+  if (!isHeld('line')) { lineRelease(p, T.lineLetGo, ix || (L.a.snag && L.hang !== null ? L.a.snag.side : 0)); return true; }   // v0.65: the line holds only while you hold the button; let go = a little hop off (out from under a snag's rock)
   const e = L.a.enemy;
   if (e) {                                               // riding to a flyer: the line follows it; you strike it and spring off
     if (e.dead || e.hp <= 0) { p.line = null; p.vx *= 0.4; p.vy = Math.min(p.vy * 0.4, 0); return true; }
@@ -2304,13 +2310,9 @@ function tickLine(p, dt, jumpNow, lineNow, aim, ix = 0) {
     }
   }
   if (lineNow) { const nx = pickAnchor(p, aim, L.a); if (nx && startLine(p, nx)) return true; }
-  if (L.hang !== null) {
-    L.hang -= dt; p.vx = 0; p.vy = 0;
-    if (L.hang <= 0) lineRelease(p, 0.55, ix);                  // hung too long: a small hop off, not a dead drop
-    return true;
-  }
+  if (L.hang !== null) { L.hang += dt; p.vx = 0; p.vy = 0; return true; }   // hang for as long as the button is held
   const tx = L.x - p.w / 2, ty = L.y + 2, dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy), step = T.lineSpeed * dt;
-  if (d <= step + 1) { moveX(p, dx); moveY(p, dy, false, 0); L.hang = T.lineHang; p.vx = p.vy = 0; p.airJump = true; p.airDash = true; p.sx = 1.15; p.sy = 0.88; return true; }
+  if (d <= step + 1) { moveX(p, dx); moveY(p, dy, false, 0); L.hang = 0; p.vx = p.vy = 0; p.airJump = true; p.airDash = true; p.sx = 1.15; p.sy = 0.88; return true; }
   const bx = moveX(p, dx / d * step), by = moveY(p, dy / d * step, false, 0);
   p.vx = dx / d * T.lineSpeed; p.vy = dy / d * T.lineSpeed;
   if (((bx || by === 'floor' || by === 'ceil') && L.t > 0.04) || L.t > 1.4) {     // snagged on rock (or landed on it): let go
@@ -5177,7 +5179,7 @@ function drawLog() {
 }
 const CONTROLS = [
   ['Move', '← →  /  A D'], ['Aim up / down', '↑ ↓  /  W S'], ['Jump (hold = higher)', 'Space / Z / K'],
-  ['Lantern beam (hold)', 'X / J  (aim with ↑ ↓ ← →)'], ['Read / use', 'E / C'], ['Flashstep (once found)', 'Shift / L'], ['Prism colour (once found)', 'Q / U'], ['Lightline (once found)', 'F / I'], ['Light Blade form (once found)', 'V / Y'], ['Ember Shell (once found)', 'R / O'],
+  ['Lantern beam (hold)', 'X / J  (aim with ↑ ↓ ← →)'], ['Read / use', 'E / C'], ['Flashstep (once found)', 'Shift / L'], ['Prism colour (once found)', 'Q / U'], ['Lightline (hold, once found)', 'F / I'], ['Light Blade form (once found)', 'V / Y'], ['Ember Shell (once found)', 'R / O'],
   ['Pause', 'Esc / P'], ['Feel tuning panel', 'T'], ['Low-memory mode', 'G'], ['Touch', 'left stick move · right stick aim & hold light'],
 ];
 // Entering a region: the keeper's pen writes its name in the margin, underlines it, and marks its danger in flames.
@@ -5203,7 +5205,7 @@ function drawAreaNote(x, y) {
 }
 function drawControls(x, y, fs = 15, lh = 24, maxH = 0) {
   const touch = touchEl.classList.contains('on');   // show only the active scheme
-  const list = touch ? [['Move', 'left stick'], ['Aim & hold the beam', 'right stick'], ['Jump', 'Jump button'], ['Read / use', 'E button'], ['Flashstep (once found)', 'Step button'], ['Prism colour (once found)', 'Hue button'], ['Lightline (once found)', 'Line button'], ['Light Blade form (once found)', 'Blade button'], ['Ember Shell (once found)', 'Shell button'], ['Pause', 'II button']]
+  const list = touch ? [['Move', 'left stick'], ['Aim & hold the beam', 'right stick'], ['Jump', 'Jump button'], ['Read / use', 'E button'], ['Flashstep (once found)', 'Step button'], ['Prism colour (once found)', 'Hue button'], ['Lightline (hold, once found)', 'Line button'], ['Light Blade form (once found)', 'Blade button'], ['Ember Shell (once found)', 'Shell button'], ['Pause', 'II button']]
     : CONTROLS.filter(([a]) => a !== 'Touch');
   if (maxH && list.length * lh > maxH) { const k = maxH / (list.length * lh); lh *= k; fs = Math.max(13, fs * Math.max(k, 0.85)); }
   ctx.font = `${fs}px ${FONT}`;
