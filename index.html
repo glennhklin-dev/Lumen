@@ -178,6 +178,7 @@ const TDEF = [
   {k:'lampPush',     v:200,  min:40,  max:800,  s:10,   l:'Lamp pushes foes out (px/s)'},
   {k:'lineRange',    v:360,  min:160, max:600,  s:10,   l:'Lightline reach'},
   {k:'lineSpeed',    v:900,  min:300, max:1600, s:20,   l:'Lightline speed'},
+  {k:'lineHangMax',  v:2.5,  min:0.5, max:8,    s:0.1,  l:'Lightline: longest hang, held (s)'},
   {k:'lineLetGo',    v:0.55, min:0,   max:1.2,  s:0.05, l:'Lightline let-go hop (x jump)'},
   {k:'lineBounce',   v:1.25, min:0.5, max:2.5,  s:0.05, l:'Lightline: jump-off bounce (x a jump)'},
   {k:'lineStun',     v:1.4,  min:0,   max:4,    s:0.1,  l:'Lightline: stun on a hooked flyer (s)'},
@@ -224,7 +225,7 @@ const saveTune = () => { try { localStorage.setItem(TKEY, JSON.stringify(T)); } 
    Core constants & helpers
    ===================================================================== */
 // Bump on every change so the deployed site can be checked at a glance (shown on title & pause).
-const VERSION = '0.65.0';
+const VERSION = '0.66.0';
 const TILE = 32, VW = 960, VH = 540, STEP = 1 / 120;
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
@@ -2310,7 +2311,11 @@ function tickLine(p, dt, jumpNow, lineNow, aim, ix = 0) {
     }
   }
   if (lineNow) { const nx = pickAnchor(p, aim, L.a); if (nx && startLine(p, nx)) return true; }
-  if (L.hang !== null) { L.hang += dt; p.vx = 0; p.vy = 0; return true; }   // hang for as long as the button is held
+  if (L.hang !== null) {                                 // hang while the button is held, up to T.lineHangMax; then the line gives (a small hop off)
+    L.hang += dt; p.vx = 0; p.vy = 0;
+    if (L.hang >= T.lineHangMax) lineRelease(p, T.lineLetGo, L.a.snag ? L.a.snag.side : 0);
+    return true;
+  }
   const tx = L.x - p.w / 2, ty = L.y + 2, dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy), step = T.lineSpeed * dt;
   if (d <= step + 1) { moveX(p, dx); moveY(p, dy, false, 0); L.hang = 0; p.vx = p.vy = 0; p.airJump = true; p.airDash = true; p.sx = 1.15; p.sy = 0.88; return true; }
   const bx = moveX(p, dx / d * step), by = moveY(p, dy / d * step, false, 0);
@@ -2387,10 +2392,12 @@ function drawLineFx() {                               // glow pass: the thread, 
   }
   if (p.line) {
     const lx = p._lx || p.x + p.w / 2, ly = p._ly || p.y, n = 14;
+    const warn = p.line.hang === null ? 0 : clamp((p.line.hang - (T.lineHangMax - 0.8)) / 0.8, 0, 1);   // the last 0.8 s: the thread trembles and flickers
+    const flick = warn ? 0.45 + 0.55 * (Math.sin(time * (18 + warn * 30)) > 0 ? 1 : 0.3) : 1;
     ctx.lineCap = 'round';
     for (const [w, al] of [[7, 0.18], [2.2, 0.85]]) {
-      ctx.strokeStyle = `rgba(255,232,180,${al})`; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(lx, ly);
-      for (let i = 1; i <= n; i++) { const k = i / n, wob = Math.sin(k * Math.PI) * Math.sin(time * 30 + k * 9) * (p.line.hang === null ? 3 : 0.6); ctx.lineTo(lx + (p.line.x - lx) * k + wob, ly + (p.line.y - ly) * k - wob); }
+      ctx.strokeStyle = `rgba(255,232,180,${al * flick})`; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(lx, ly);
+      for (let i = 1; i <= n; i++) { const k = i / n, wob = Math.sin(k * Math.PI) * Math.sin(time * 30 + k * 9) * (p.line.hang === null ? 3 : 0.6 + warn * 3.5); ctx.lineTo(lx + (p.line.x - lx) * k + wob, ly + (p.line.y - ly) * k - wob); }
       ctx.stroke();
     }
     glow(p.line.x, p.line.y, 30, 'rgba(255,230,170,.6)');
